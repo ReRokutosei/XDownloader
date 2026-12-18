@@ -1,0 +1,3 @@
+-dontwarn kotlin.annotations.jvm.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
