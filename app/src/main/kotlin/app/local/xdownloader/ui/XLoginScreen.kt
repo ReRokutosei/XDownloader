@@ -1,8 +1,12 @@
 package app.local.xdownloader.ui
 
 import android.annotation.SuppressLint
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,7 +75,7 @@ fun XLoginScreen(
             captured = true
             onCookieCaptured(cookie)
         } else if (showNotReadyToast) {
-            Toast.makeText(context, "尚未检测到登录状态，请先完成登录", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "尚未登录", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -85,6 +90,7 @@ fun XLoginScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            webViewRef?.stopLoading()
             webViewRef?.destroy()
             webViewRef = null
         }
@@ -94,7 +100,6 @@ fun XLoginScreen(
         topBar = {
             TopAppBar(
                 title = "登录 X",
-                subtitle = "登录完成后将自动获取 Cookie",
                 expandable = false,
                 navigationIcon = {
                     IconButton(onClick = onClose) {
@@ -120,7 +125,8 @@ fun XLoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
         ) {
             if (loadProgress in 0.01f..0.99f) {
                 LinearProgressIndicator(
@@ -136,13 +142,29 @@ fun XLoginScreen(
                 factory = { ctx ->
                     WebView(ctx).apply {
                         webViewRef = this
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        isFocusable = true
+                        isFocusableInTouchMode = true
+
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
                         cm.setAcceptThirdPartyCookies(this, true)
 
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.userAgentString = MOBILE_CHROME_UA
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            databaseEnabled = true
+                            useWideViewPort = true
+                            loadWithOverviewMode = true
+                            javaScriptCanOpenWindowsAutomatically = true
+                            setSupportMultipleWindows(false)
+                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            userAgentString = MOBILE_CHROME_UA
+                        }
 
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -151,6 +173,14 @@ fun XLoginScreen(
                         }
 
                         webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val scheme = request?.url?.scheme?.lowercase()
+                                return scheme != "http" && scheme != "https"
+                            }
+
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
                                 tryCapture(showNotReadyToast = false)

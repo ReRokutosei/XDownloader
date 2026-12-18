@@ -86,20 +86,20 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
         topBar = {
             TopAppBar(
                 title = "XDownloader",
-                subtitle = if (state.cookie.isNotEmpty()) "X 视频与 GIF 下载 · 已登录 Cookie" else "X 视频与 GIF 下载",
+                subtitle = if (state.cookie.isNotEmpty()) "已登录" else "",
                 scrollBehavior = scrollBehavior,
                 actions = {
                     IconButton(onClick = { viewModel.openCookieDialog() }) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreSettings),
-                            contentDescription = "Cookie 设置",
+                            contentDescription = "Cookie",
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                     IconButton(onClick = { showInfoDialog = true }) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
-                            contentDescription = "关于与版权",
+                            contentDescription = "关于",
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
@@ -128,7 +128,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                         TextField(
                             value = state.urlInput,
                             onValueChange = { viewModel.updateUrl(it) },
-                            label = "粘贴 X / Twitter 推文链接",
+                            label = "推文链接",
                             useLabelAsPlaceholder = true,
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -152,7 +152,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             TextButton(
-                                text = "粘贴并解析",
+                                text = "粘贴",
                                 onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
@@ -166,7 +166,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                 enabled = !state.isParsing,
                             )
                             TextButton(
-                                text = if (state.isParsing) "解析中..." else "解析",
+                                text = if (state.isParsing) "解析中" else "解析",
                                 onClick = { viewModel.parseCurrentUrl() },
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                 modifier = Modifier.weight(1f),
@@ -205,7 +205,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
 
             state.tweetResult?.let { tweet ->
                 item(key = "tweet_header") {
-                    SmallTitle(text = "解析结果 · ${tweet.sourceApi}")
+                    SmallTitle(text = tweet.sourceApi)
                 }
 
                 item(key = "tweet_meta") {
@@ -249,7 +249,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                             val title = buildString {
                                 append(if (mediaItem.isGif) "GIF #${mediaItem.index}" else "视频 #${mediaItem.index}")
                                 mediaItem.durationSec?.let { d ->
-                                    append(String.format(Locale.US, " · %.1fs", d))
+                                    append(String.format(Locale.US, "  %.1fs", d))
                                 }
                             }
                             Text(
@@ -288,9 +288,9 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                 text = if (progress != null) {
                                     "下载中 ${(progress * 100).toInt()}%"
                                 } else if (mediaItem.isGif) {
-                                    "保存 GIF (MP4)"
+                                    "保存 GIF"
                                 } else {
-                                    "下载视频到相册"
+                                    "下载视频"
                                 },
                                 onClick = { viewModel.downloadMedia(mediaItem) },
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -304,7 +304,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
 
             if (state.history.isNotEmpty()) {
                 item(key = "history_title") {
-                    SmallTitle(text = "最近下载 (${state.history.size})")
+                    SmallTitle(text = "下载记录 (${state.history.size})")
                 }
 
                 items(
@@ -321,7 +321,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     runCatching { context.startActivity(intent) }.onFailure {
-                                        Toast.makeText(context, "无法打开文件，可能已被移动或删除", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "无法打开文件", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -343,7 +343,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "@${rec.authorHandle} · ${if (rec.isGif) "GIF" else "视频"} · 点击播放",
+                                    text = "@${rec.authorHandle}  ${if (rec.isGif) "GIF" else "视频"}",
                                     style = MiuixTheme.textStyles.body2,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,
@@ -353,7 +353,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                             IconButton(onClick = { viewModel.removeHistory(rec.id) }) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                                    contentDescription = "删除记录",
+                                    contentDescription = "删除",
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -417,13 +417,13 @@ private fun CookieSettingsDialog(
 
     OverlayDialog(
         show = show,
-        title = "X Cookie（可选）",
-        summary = "用于下载年龄限制或登录可见推文。推荐直接点击下方内置网页登录自动获取，也可手动粘贴 auth_token=...; ct0=...。",
+        title = "X Cookie",
+        summary = "用于下载受限推文",
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(
-                text = "内置网页登录 X（自动获取）",
+                text = "网页登录",
                 onClick = onOpenWebLogin,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
@@ -432,7 +432,7 @@ private fun CookieSettingsDialog(
             TextField(
                 value = draft,
                 onValueChange = { draft = it },
-                label = "手动粘贴 auth_token=...; ct0=...",
+                label = "auth_token=...; ct0=...",
                 useLabelAsPlaceholder = true,
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth(),
