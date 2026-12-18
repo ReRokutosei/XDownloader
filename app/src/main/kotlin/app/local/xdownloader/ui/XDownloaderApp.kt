@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -79,6 +80,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
     }
 
     val scrollBehavior = MiuixScrollBehavior()
+    var showInfoDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -91,6 +93,13 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreSettings),
                             contentDescription = "Cookie 设置",
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                    IconButton(onClick = { showInfoDialog = true }) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
+                            contentDescription = "关于与版权",
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
@@ -362,6 +371,37 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
             onOpenWebLogin = { viewModel.openWebLogin() },
             onSave = { viewModel.saveCookie(it) },
         )
+
+        OverlayDialog(
+            show = showInfoDialog,
+            title = "XDownloader",
+            summary = "App icon: Designed by Magnific\nhttps://www.magnific.com/icon/paw-print_16862741",
+            onDismissRequest = { showInfoDialog = false },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TextButton(
+                    text = "magnific.com",
+                    onClick = {
+                        showInfoDialog = false
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.magnific.com")),
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = "OK",
+                    onClick = { showInfoDialog = false },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 
