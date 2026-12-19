@@ -1,11 +1,11 @@
 # XDownloader (`app.local.xdownloader`) — AI Agent Guide
 
 ## Overview
-Lightweight personal Android X (Twitter) video & GIF downloader built with Kotlin + Jetpack Compose + OkHttp + local Miuix (`../miuix`). Zero Python/yt-dlp runtime bloat.
+Lightweight personal Android X (Twitter) video, GIF & image downloader built with Kotlin + Jetpack Compose + OkHttp + local Miuix (`../miuix`). Zero Python/yt-dlp runtime bloat. Supports optional horizontal 0-gap stitching (`PNG` / `JPG` / `WebP`) for multi-image gallery posts.
 
 - **Package / Application ID**: `app.local.xdownloader`
 - **SDK**: `minSdk = 34`, `targetSdk = 37`, `compileSdk = 37.2`
-- **Permissions**: `INTERNET` only (writes directly to `Movies/XDownloader` via `MediaStore.Video.Media`, no storage permission needed)
+- **Permissions**: `INTERNET` only (writes directly to `Movies/XDownloader` via `MediaStore.Video.Media` and `Pictures/XDownloader` via `MediaStore.Images.Media`, no storage permission needed)
 - **UI**: Miuix (`includeBuild("../miuix")` in `settings.gradle.kts`, `ColorSchemeMode.MonetSystem`, Edge-to-Edge)
 
 ## Directory Layout
@@ -13,9 +13,10 @@ Lightweight personal Android X (Twitter) video & GIF downloader built with Kotli
 app/src/main/kotlin/app/local/xdownloader/
 ├── MainActivity.kt                     # Edge-to-edge host + ACTION_SEND (text/plain) share receiver
 ├── data/
-│   ├── XExtractor.kt                   # 3-tier pure-Kotlin extractor (GraphQL / Syndication / FxTwitter)
-│   └── MediaDownloader.kt              # OkHttp streaming download to MediaStore + SharedPreferences history/cookie
-├── viewmodel/XDownloaderViewModel.kt   # Parsing, quality selection, download progress, cookie & history state
+│   ├── XExtractor.kt                   # 3-tier pure-Kotlin extractor (GraphQL / Syndication / FxTwitter) for video/GIF/photo
+│   ├── ImageStitcher.kt                # Sequential decode/draw horizontal 0-gap stitcher with format & RAM checks
+│   └── MediaDownloader.kt              # OkHttp streaming download to MediaStore/cache + SharedPreferences prefs/history/cookie
+├── viewmodel/XDownloaderViewModel.kt   # Parsing, quality/stitch settings, download/stitch progress, cookie & history state
 └── ui/
     ├── XDownloaderApp.kt               # Main Miuix UI + Cookie settings OverlayDialog
     └── XLoginScreen.kt                 # Built-in WebView login to x.com with automatic auth_token + ct0 capture

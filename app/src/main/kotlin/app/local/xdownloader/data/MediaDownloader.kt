@@ -10,12 +10,21 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+
+enum class SavedMediaType(val label: String, val defaultMimeType: String) {
+    VIDEO("视频", "video/mp4"),
+    GIF("GIF", "video/mp4"),
+    IMAGE("图片", "image/jpeg"),
+    STITCH("拼接图", "image/png"),
+}
 
 data class DownloadRecord(
     val id: String,
     val fileName: String,
     val authorHandle: String,
-    val isGif: Boolean,
+    val mediaType: SavedMediaType,
+    val mimeType: String,
     val contentUri: String,
     val timestampMs: Long,
 )
@@ -25,6 +34,8 @@ object MediaDownloader {
     private const val PREFS_NAME = "xdownloader_prefs"
     private const val KEY_COOKIE = "x_cookie"
     private const val KEY_HISTORY = "download_history"
+    private const val KEY_STITCH_FORMAT = "stitch_format"
+    private const val KEY_STITCH_QUALITY = "stitch_quality"
 
     fun loadCookie(context: Context): String =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -38,6 +49,31 @@ object MediaDownloader {
             .apply()
     }
 
+    fun loadStitchFormat(context: Context): StitchOutputFormat {
+        val code = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_STITCH_FORMAT, StitchOutputFormat.PNG.code)
+        return StitchOutputFormat.fromCode(code)
+    }
+
+    fun saveStitchFormat(context: Context, format: StitchOutputFormat) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_STITCH_FORMAT, format.code)
+            .apply()
+    }
+
+    fun loadStitchQuality(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_STITCH_QUALITY, 95)
+            .coerceIn(1, 100)
+
+    fun saveStitchQuality(context: Context, quality: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_STITCH_QUALITY, quality.coerceIn(1, 100))
+            .apply()
+    }
+
     fun loadHistory(context: Context): List<DownloadRecord> {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_HISTORY, null)
@@ -47,12 +83,17 @@ object MediaDownloader {
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
+                    val typeName = o.optString("mediaType", "")
+                    val type = SavedMediaType.entries.firstOrNull { it.name == typeName }
+                        ?: if (o.optBoolean("isGif")) SavedMediaType.GIF else SavedMediaType.VIDEO
+                    val mime = o.optString("mimeType", "").ifBlank { type.defaultMimeType }
                     add(
                         DownloadRecord(
                             id = o.optString("id"),
                             fileName = o.optString("fileName"),
                             authorHandle = o.optString("authorHandle"),
-                            isGif = o.optBoolean("isGif"),
+                            mediaType = type,
+                            mimeType = mime,
                             contentUri = o.optString("contentUri"),
                             timestampMs = o.optLong("timestampMs"),
                         )
@@ -70,7 +111,9 @@ object MediaDownloader {
                     put("id", rec.id)
                     put("fileName", rec.fileName)
                     put("authorHandle", rec.authorHandle)
-                    put("isGif", rec.isGif)
+                    put("mediaType", rec.mediaType.name)
+                    put("mimeType", rec.mimeType)
+                    put("isGif", rec.mediaType == SavedMediaType.GIF)
                     put("contentUri", rec.contentUri)
                     put("timestampMs", rec.timestampMs)
                 }
@@ -141,5 +184,96 @@ object MediaDownloader {
             }
             throw e
         }
+    }
+
+    suspend fun downloadImageToMediaStore(
+        context: Context,
+        url: String,
+        fileName: String,
+        mimeType: String,
+        onProgress: (Float) -> Unit = {},
+    ): Uri = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/XDownloader")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("无法创建 MediaStore 图片条目")
+
+        try {
+            val req = Request.Builder().url(url).build()
+            XExtractor.httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("下载失败 HTTP ${resp.code}")
+                }
+                val body = resp.body
+                val totalBytes = body.contentLength()
+                val out = resolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("无法打开输出流")
+
+                out.use { outputStream ->
+                    body.byteStream().use { inputStream ->
+                        val buffer = ByteArray(16 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val read = inputStream.read(buffer)
+                            if (read == -1) break
+                            outputStream.write(buffer, 0, read)
+                            copied += read
+                            if (totalBytes > 0) {
+                                onProgress((copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                            }
+                        }
+                        outputStream.flush()
+                    }
+                }
+            }
+
+            val done = ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }
+            resolver.update(uri, done, null, null)
+            onProgress(1f)
+            uri
+        } catch (e: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
+    }
+
+    suspend fun downloadToFile(
+        url: String,
+        targetFile: File,
+        onProgress: (Float) -> Unit = {},
+    ): File = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url).build()
+        XExtractor.httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("下载失败 HTTP ${resp.code}")
+            }
+            val body = resp.body
+            val totalBytes = body.contentLength()
+            targetFile.outputStream().use { outputStream ->
+                body.byteStream().use { inputStream ->
+                    val buffer = ByteArray(16 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val read = inputStream.read(buffer)
+                        if (read == -1) break
+                        outputStream.write(buffer, 0, read)
+                        copied += read
+                        if (totalBytes > 0) {
+                            onProgress((copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                        }
+                    }
+                    outputStream.flush()
+                }
+            }
+        }
+        targetFile
     }
 }

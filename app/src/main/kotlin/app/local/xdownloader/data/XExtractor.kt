@@ -3,6 +3,7 @@ package app.local.xdownloader.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,6 +34,15 @@ data class TweetMediaItem(
     val variants: List<VideoVariant>,
 )
 
+data class TweetPhotoItem(
+    val index: Int,
+    val url: String,
+    val extension: String,
+    val mimeType: String,
+    val width: Int?,
+    val height: Int?,
+)
+
 data class TweetResult(
     val tweetId: String,
     val authorName: String,
@@ -40,7 +50,10 @@ data class TweetResult(
     val text: String,
     val sourceApi: String,
     val media: List<TweetMediaItem>,
-)
+    val photos: List<TweetPhotoItem> = emptyList(),
+) {
+    val hasAnyMedia: Boolean get() = media.isNotEmpty() || photos.isNotEmpty()
+}
 
 object XExtractor {
 
@@ -88,18 +101,18 @@ object XExtractor {
                 }
             }
             val tweet = res.getOrNull()
-            if (tweet != null && tweet.media.isNotEmpty()) {
+            if (tweet != null && tweet.hasAnyMedia) {
                 return@withContext tweet
             }
             val err = res.exceptionOrNull()
             if (err != null) {
                 errors.add("$api: ${err.message ?: err.javaClass.simpleName}")
             } else {
-                errors.add("$api: 未发现视频或 GIF")
+                errors.add("$api: 未发现视频/GIF/图片")
             }
         }
 
-        throw IllegalStateException("解析失败，该推文可能不含视频/GIF 或需要登录 Cookie。\n${errors.joinToString("\n")}")
+        throw IllegalStateException("解析失败，该推文可能不含媒体或需要登录 Cookie。\n${errors.joinToString("\n")}")
     }
 
     private fun resolveTweetId(rawInput: String): String? {
@@ -204,13 +217,14 @@ object XExtractor {
         val text = legacy.optString("full_text", "")
 
         val mediaList = mutableListOf<TweetMediaItem>()
-        collectMediaFromArray(legacy.optJSONObject("extended_entities")?.optJSONArray("media"), mediaList)
-        if (mediaList.isEmpty()) {
+        val photoList = mutableListOf<TweetPhotoItem>()
+        collectMediaFromArray(legacy.optJSONObject("extended_entities")?.optJSONArray("media"), mediaList, photoList)
+        if (mediaList.isEmpty() && photoList.isEmpty()) {
             val quotedLegacy = result.optJSONObject("quoted_status_result")
                 ?.optJSONObject("result")
                 ?.let { q -> if (q.optString("__typename") == "TweetWithVisibilityResults") q.optJSONObject("tweet") else q }
                 ?.optJSONObject("legacy")
-            collectMediaFromArray(quotedLegacy?.optJSONObject("extended_entities")?.optJSONArray("media"), mediaList)
+            collectMediaFromArray(quotedLegacy?.optJSONObject("extended_entities")?.optJSONArray("media"), mediaList, photoList)
         }
 
         return TweetResult(
@@ -220,6 +234,7 @@ object XExtractor {
             text = text,
             sourceApi = "X GraphQL",
             media = mediaList,
+            photos = photoList,
         )
     }
 
@@ -259,9 +274,10 @@ object XExtractor {
         val text = json.optString("text", "")
 
         val mediaList = mutableListOf<TweetMediaItem>()
-        collectMediaFromArray(json.optJSONArray("mediaDetails"), mediaList)
-        if (mediaList.isEmpty()) {
-            collectMediaFromArray(json.optJSONObject("quoted_tweet")?.optJSONArray("mediaDetails"), mediaList)
+        val photoList = mutableListOf<TweetPhotoItem>()
+        collectMediaFromArray(json.optJSONArray("mediaDetails"), mediaList, photoList)
+        if (mediaList.isEmpty() && photoList.isEmpty()) {
+            collectMediaFromArray(json.optJSONObject("quoted_tweet")?.optJSONArray("mediaDetails"), mediaList, photoList)
         }
 
         return TweetResult(
@@ -271,6 +287,7 @@ object XExtractor {
             text = text,
             sourceApi = "X Syndication",
             media = mediaList,
+            photos = photoList,
         )
     }
 
@@ -291,58 +308,73 @@ object XExtractor {
         val text = tweet.optString("text", "")
 
         val mediaList = mutableListOf<TweetMediaItem>()
-        fun collectFxVideos(mediaObj: JSONObject?) {
-            val videos = mediaObj?.optJSONArray("videos") ?: return
-            for (i in 0 until videos.length()) {
-                val v = videos.optJSONObject(i) ?: continue
-                val type = v.optString("type", "video")
-                val isGif = type.equals("gif", ignoreCase = true) || type.equals("animated_gif", ignoreCase = true)
-                val duration = if (v.has("duration")) v.optDouble("duration") else null
-                val variants = mutableListOf<VideoVariant>()
-                val varArr = v.optJSONArray("variants")
-                if (varArr != null) {
-                    for (j in 0 until varArr.length()) {
-                        val item = varArr.optJSONObject(j) ?: continue
-                        val ct = item.optString("content_type", "")
-                        val u = item.optString("url", "")
-                        if (u.isNotEmpty() && (ct.contains("mp4", ignoreCase = true) || u.contains(".mp4"))) {
-                            val dims = parseDimensions(u)
-                            variants.add(
-                                VideoVariant(
-                                    url = u,
-                                    bitrate = item.optInt("bitrate", 0),
-                                    width = dims?.first,
-                                    height = dims?.second,
+        val photoList = mutableListOf<TweetPhotoItem>()
+        fun collectFxMedia(mediaObj: JSONObject?) {
+            val videos = mediaObj?.optJSONArray("videos")
+            if (videos != null) {
+                for (i in 0 until videos.length()) {
+                    val v = videos.optJSONObject(i) ?: continue
+                    val type = v.optString("type", "video")
+                    val isGif = type.equals("gif", ignoreCase = true) || type.equals("animated_gif", ignoreCase = true)
+                    val duration = if (v.has("duration")) v.optDouble("duration") else null
+                    val variants = mutableListOf<VideoVariant>()
+                    val varArr = v.optJSONArray("variants")
+                    if (varArr != null) {
+                        for (j in 0 until varArr.length()) {
+                            val item = varArr.optJSONObject(j) ?: continue
+                            val ct = item.optString("content_type", "")
+                            val u = item.optString("url", "")
+                            if (u.isNotEmpty() && (ct.contains("mp4", ignoreCase = true) || u.contains(".mp4"))) {
+                                val dims = parseDimensions(u)
+                                variants.add(
+                                    VideoVariant(
+                                        url = u,
+                                        bitrate = item.optInt("bitrate", 0),
+                                        width = dims?.first,
+                                        height = dims?.second,
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
-                }
-                if (variants.isEmpty()) {
-                    val directUrl = v.optString("url", "")
-                    if (directUrl.isNotEmpty()) {
-                        val w = v.optInt("width", 0).takeIf { it > 0 }
-                        val h = v.optInt("height", 0).takeIf { it > 0 }
-                        variants.add(VideoVariant(url = directUrl, bitrate = 0, width = w, height = h))
+                    if (variants.isEmpty()) {
+                        val directUrl = v.optString("url", "")
+                        if (directUrl.isNotEmpty()) {
+                            val w = v.optInt("width", 0).takeIf { it > 0 }
+                            val h = v.optInt("height", 0).takeIf { it > 0 }
+                            variants.add(VideoVariant(url = directUrl, bitrate = 0, width = w, height = h))
+                        }
+                    }
+                    if (variants.isNotEmpty()) {
+                        val sorted = variants.distinctBy { it.url }.sortedByDescending { it.bitrate }
+                        mediaList.add(
+                            TweetMediaItem(
+                                index = mediaList.size + 1,
+                                isGif = isGif,
+                                durationSec = duration,
+                                variants = sorted,
+                            )
+                        )
                     }
                 }
-                if (variants.isNotEmpty()) {
-                    val sorted = variants.distinctBy { it.url }.sortedByDescending { it.bitrate }
-                    mediaList.add(
-                        TweetMediaItem(
-                            index = mediaList.size + 1,
-                            isGif = isGif,
-                            durationSec = duration,
-                            variants = sorted,
-                        )
-                    )
+            }
+
+            val photos = mediaObj?.optJSONArray("photos")
+            if (photos != null) {
+                for (i in 0 until photos.length()) {
+                    val p = photos.optJSONObject(i) ?: continue
+                    val rawUrl = p.optString("url", "")
+                    if (rawUrl.isEmpty()) continue
+                    val w = p.optInt("width", 0).takeIf { it > 0 }
+                    val h = p.optInt("height", 0).takeIf { it > 0 }
+                    photoList.add(buildPhotoItem(photoList.size + 1, rawUrl, w, h))
                 }
             }
         }
 
-        collectFxVideos(tweet.optJSONObject("media"))
-        if (mediaList.isEmpty()) {
-            collectFxVideos(tweet.optJSONObject("quote")?.optJSONObject("media"))
+        collectFxMedia(tweet.optJSONObject("media"))
+        if (mediaList.isEmpty() && photoList.isEmpty()) {
+            collectFxMedia(tweet.optJSONObject("quote")?.optJSONObject("media"))
         }
 
         return TweetResult(
@@ -352,14 +384,35 @@ object XExtractor {
             text = text,
             sourceApi = "FxTwitter",
             media = mediaList,
+            photos = photoList,
         )
     }
 
-    private fun collectMediaFromArray(arr: JSONArray?, out: MutableList<TweetMediaItem>) {
+    private fun collectMediaFromArray(
+        arr: JSONArray?,
+        mediaOut: MutableList<TweetMediaItem>,
+        photoOut: MutableList<TweetPhotoItem>,
+    ) {
         if (arr == null) return
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: continue
             val type = item.optString("type", "")
+
+            if (type == "photo") {
+                val rawUrl = item.optString("media_url_https", "")
+                    .ifBlank { item.optString("media_url", "") }
+                if (rawUrl.isNotEmpty()) {
+                    val orig = item.optJSONObject("original_info")
+                    val large = item.optJSONObject("sizes")?.optJSONObject("large")
+                    val w = orig?.optInt("width", 0)?.takeIf { it > 0 }
+                        ?: large?.optInt("w", 0)?.takeIf { it > 0 }
+                    val h = orig?.optInt("height", 0)?.takeIf { it > 0 }
+                        ?: large?.optInt("h", 0)?.takeIf { it > 0 }
+                    photoOut.add(buildPhotoItem(photoOut.size + 1, rawUrl, w, h))
+                }
+                continue
+            }
+
             if (type != "video" && type != "animated_gif") continue
 
             val videoInfo = item.optJSONObject("video_info") ?: continue
@@ -387,9 +440,9 @@ object XExtractor {
 
             if (variants.isNotEmpty()) {
                 val sorted = variants.distinctBy { it.url }.sortedByDescending { it.bitrate }
-                out.add(
+                mediaOut.add(
                     TweetMediaItem(
-                        index = out.size + 1,
+                        index = mediaOut.size + 1,
                         isGif = type == "animated_gif",
                         durationSec = durationSec,
                         variants = sorted,
@@ -397,6 +450,39 @@ object XExtractor {
                 )
             }
         }
+    }
+
+    private fun buildPhotoItem(index: Int, rawUrl: String, width: Int?, height: Int?): TweetPhotoItem {
+        val parsed = rawUrl.toHttpUrlOrNull()
+        val rawFormat = parsed?.queryParameter("format")?.lowercase()
+            ?: parsed?.pathSegments?.lastOrNull()?.substringAfterLast('.', "")?.lowercase()
+                ?.takeIf { it.isNotEmpty() && it != parsed.pathSegments.lastOrNull()?.lowercase() }
+            ?: "jpg"
+        val ext = when (rawFormat) {
+            "jpeg" -> "jpg"
+            "png", "webp", "gif", "jpg" -> rawFormat
+            else -> "jpg"
+        }
+        val mime = when (ext) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            else -> "image/jpeg"
+        }
+        val origUrl = parsed?.newBuilder()
+            ?.setQueryParameter("name", "orig")
+            ?.build()
+            ?.toString()
+            ?: rawUrl
+
+        return TweetPhotoItem(
+            index = index,
+            url = origUrl,
+            extension = ext,
+            mimeType = mime,
+            width = width,
+            height = height,
+        )
     }
 
     private fun parseDimensions(url: String): Pair<Int, Int>? {

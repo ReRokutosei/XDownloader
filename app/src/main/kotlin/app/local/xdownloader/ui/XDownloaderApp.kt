@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.local.xdownloader.data.HeightAlignMode
+import app.local.xdownloader.data.ImageStitcher
+import app.local.xdownloader.data.StitchOutputFormat
 import app.local.xdownloader.viewmodel.XDownloaderViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -43,7 +47,9 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -58,6 +64,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -300,6 +307,203 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                         }
                     }
                 }
+
+                if (tweet.photos.isNotEmpty()) {
+                    item(key = "photos_${tweet.tweetId}") {
+                        val photos = tweet.photos
+                        val isBusy = state.photoTaskProgress != null
+                        val progress = state.photoTaskProgress
+                        val stitchPlan = state.estimatedStitchPlan
+                        val stitchError = if (state.stitchEnabled && stitchPlan != null) {
+                            ImageStitcher.validatePlan(context, stitchPlan, state.stitchFormat)
+                        } else {
+                            null
+                        }
+
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val titleText = if (photos.size == 1) "图片" else "图片 ${photos.size} 张"
+                                    Text(
+                                        text = titleText,
+                                        style = MiuixTheme.textStyles.headline2,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    val metaText = when {
+                                        photos.size == 1 -> {
+                                            val p = photos.first()
+                                            if (p.width != null && p.height != null) "${p.width}×${p.height}" else ""
+                                        }
+                                        state.stitchEnabled && stitchPlan != null -> {
+                                            "${stitchPlan.totalWidth}×${stitchPlan.totalHeight}"
+                                        }
+                                        else -> ""
+                                    }
+                                    if (metaText.isNotEmpty()) {
+                                        Text(
+                                            text = metaText,
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                }
+
+                                if (photos.size >= 2) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !isBusy) {
+                                                viewModel.setStitchEnabled(!state.stitchEnabled)
+                                            },
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "拼接还原",
+                                            style = MiuixTheme.textStyles.body1,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                        )
+                                        Switch(
+                                            checked = state.stitchEnabled,
+                                            onCheckedChange = { viewModel.setStitchEnabled(it) },
+                                            enabled = !isBusy,
+                                        )
+                                    }
+
+                                    AnimatedVisibility(visible = state.stitchEnabled) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            if (stitchPlan?.hasHeightMismatch == true) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = "高度不一致",
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    HeightAlignMode.entries.forEach { mode ->
+                                                        val selected = state.heightAlignMode == mode
+                                                        TextButton(
+                                                            text = mode.label,
+                                                            onClick = { viewModel.selectHeightAlignMode(mode) },
+                                                            enabled = !isBusy,
+                                                            colors = if (selected) {
+                                                                ButtonDefaults.textButtonColorsPrimary()
+                                                            } else {
+                                                                ButtonDefaults.textButtonColors()
+                                                            },
+                                                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                StitchOutputFormat.entries.forEach { fmt ->
+                                                    val selected = state.stitchFormat == fmt
+                                                    TextButton(
+                                                        text = fmt.label,
+                                                        onClick = { viewModel.selectStitchFormat(fmt) },
+                                                        enabled = !isBusy,
+                                                        colors = if (selected) {
+                                                            ButtonDefaults.textButtonColorsPrimary()
+                                                        } else {
+                                                            ButtonDefaults.textButtonColors()
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    )
+                                                }
+                                            }
+
+                                            if (state.stitchFormat.supportsQuality) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                    ) {
+                                                        Text(
+                                                            text = "质量",
+                                                            style = MiuixTheme.textStyles.body2,
+                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                        )
+                                                        Text(
+                                                            text = "${state.stitchQuality}",
+                                                            style = MiuixTheme.textStyles.body2,
+                                                            color = MiuixTheme.colorScheme.onSurface,
+                                                        )
+                                                    }
+                                                    Slider(
+                                                        value = state.stitchQuality.toFloat(),
+                                                        onValueChange = { viewModel.updateStitchQuality(it.roundToInt()) },
+                                                        valueRange = 1f..100f,
+                                                        enabled = !isBusy,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    )
+                                                }
+                                            }
+
+                                            if (stitchError != null) {
+                                                Text(
+                                                    text = stitchError,
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    color = MiuixTheme.colorScheme.error,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (progress != null) {
+                                    LinearProgressIndicator(
+                                        progress = progress,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+
+                                val btnText = when {
+                                    progress != null -> {
+                                        val label = state.photoTaskStatus ?: "处理中"
+                                        "$label ${(progress * 100).toInt()}%"
+                                    }
+                                    photos.size == 1 -> "保存图片"
+                                    state.stitchEnabled -> "拼接并保存"
+                                    else -> "保存全部"
+                                }
+                                TextButton(
+                                    text = btnText,
+                                    onClick = {
+                                        if (photos.size == 1) {
+                                            viewModel.downloadSinglePhoto(photos.first())
+                                        } else if (state.stitchEnabled) {
+                                            viewModel.stitchAndSavePhotos()
+                                        } else {
+                                            viewModel.downloadAllPhotos()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    enabled = !isBusy && stitchError == null,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if (state.history.isNotEmpty()) {
@@ -317,7 +521,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                 .fillMaxWidth()
                                 .clickable {
                                     val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(Uri.parse(rec.contentUri), "video/mp4")
+                                        setDataAndType(Uri.parse(rec.contentUri), rec.mimeType)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     runCatching { context.startActivity(intent) }.onFailure {
@@ -343,7 +547,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "@${rec.authorHandle}  ${if (rec.isGif) "GIF" else "视频"}",
+                                    text = "@${rec.authorHandle}  ${rec.mediaType.label}",
                                     style = MiuixTheme.textStyles.body2,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,
