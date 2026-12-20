@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,11 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.local.xdownloader.BuildConfig
 import app.local.xdownloader.data.HeightAlignMode
 import app.local.xdownloader.data.ImageStitcher
 import app.local.xdownloader.data.StitchOutputFormat
@@ -576,35 +579,71 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
             onSave = { viewModel.saveCookie(it) },
         )
 
-        OverlayDialog(
+        InfoDialog(
             show = showInfoDialog,
-            title = "XDownloader",
-            summary = "App icon: Designed by Magnific\nhttps://www.magnific.com/icon/paw-print_16862741",
-            onDismissRequest = { showInfoDialog = false },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                TextButton(
-                    text = "magnific.com",
-                    onClick = {
-                        showInfoDialog = false
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.magnific.com")),
-                            )
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = "OK",
-                    onClick = { showInfoDialog = false },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f),
+            onDismiss = { showInfoDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun InfoDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    OverlayDialog(
+        show = show,
+        title = "XDownloader",
+        summary = "v${BuildConfig.VERSION_NAME}",
+        onDismissRequest = onDismiss,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (BuildConfig.INFO_NOTE.isNotEmpty()) {
+                Text(
+                    text = BuildConfig.INFO_NOTE,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        onDismiss()
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://www.magnific.com/icon/paw-print_16862741"),
+                                ),
+                            )
+                        }
+                    }
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "App icon",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = "Designed by Magnific",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+
+            TextButton(
+                text = "确定",
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

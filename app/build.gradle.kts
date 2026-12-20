@@ -13,10 +13,22 @@ android {
 
     defaultConfig {
         applicationId = "app.local.xdownloader"
-        minSdk = 34
+        minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("standard") {
+            dimension = "edition"
+            buildConfigField("String", "INFO_NOTE", "\"\"")
+        }
+        create("special") {
+            dimension = "edition"
+            buildConfigField("String", "INFO_NOTE", "\"This build is just for my friend\"")
+        }
     }
 
     buildTypes {
