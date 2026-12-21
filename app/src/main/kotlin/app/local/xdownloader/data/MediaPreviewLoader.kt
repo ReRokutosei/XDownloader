@@ -1,0 +1,163 @@
+package app.local.xdownloader.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.util.LruCache
+import android.util.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
+import kotlin.math.max
+
+object MediaPreviewLoader {
+
+    private val thumbCache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            max(1, value.width * value.height * 4)
+    }
+
+    private val avatarCache = object : LruCache<String, ImageBitmap>(4 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            max(1, value.width * value.height * 4)
+    }
+
+    private fun safeHandleKey(handle: String): String =
+        handle.trim().trimStart('@').lowercase()
+            .replace(Regex("[^a-z0-9_]"), "_")
+            .ifBlank { "unknown" }
+
+    private fun avatarFile(context: Context, handle: String): File {
+        val dir = File(context.filesDir, "avatars")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "${safeHandleKey(handle)}.img")
+    }
+
+    suspend fun loadThumbnail(
+        context: Context,
+        contentUri: String,
+        isVideo: Boolean,
+        reqWidth: Int = 720,
+        reqHeight: Int = 360,
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val cacheKey = "$contentUri@${reqWidth}x${reqHeight}"
+        thumbCache.get(cacheKey)?.let { return@withContext it }
+
+        val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext null
+        val bitmap: Bitmap? = runCatching {
+            context.contentResolver.loadThumbnail(uri, Size(reqWidth, reqHeight), null)
+        }.getOrNull() ?: if (isVideo) {
+            loadVideoFrameFallback(context, uri)
+        } else {
+            decodeSampledBitmap(context, uri, max(reqWidth, reqHeight))
+        }
+
+        bitmap?.asImageBitmap()?.also { thumbCache.put(cacheKey, it) }
+    }
+
+    suspend fun loadFullImage(
+        context: Context,
+        contentUri: String,
+        maxDim: Int = 4096,
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext null
+        decodeSampledBitmap(context, uri, maxDim)?.asImageBitmap()
+    }
+
+    suspend fun loadAvatar(
+        context: Context,
+        handle: String,
+        avatarUrl: String?,
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val key = safeHandleKey(handle)
+        avatarCache.get(key)?.let { return@withContext it }
+
+        val file = avatarFile(context, handle)
+        if (file.exists() && file.length() > 0L) {
+            val cached = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            if (cached != null) {
+                return@withContext cached.asImageBitmap().also { avatarCache.put(key, it) }
+            }
+        }
+
+        val url = avatarUrl?.trim()?.takeIf { it.startsWith("http") } ?: return@withContext null
+        val bytes = runCatching {
+            val req = Request.Builder().url(url).build()
+            XExtractor.httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body.bytes()
+            }
+        }.getOrNull() ?: return@withContext null
+
+        if (bytes.isEmpty()) return@withContext null
+        val decoded = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+            ?: return@withContext null
+
+        runCatching {
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(file)) {
+                file.writeBytes(bytes)
+                tmp.delete()
+            }
+        }
+
+        decoded.asImageBitmap().also { avatarCache.put(key, it) }
+    }
+
+    private suspend fun loadVideoFrameFallback(context: Context, uri: Uri): Bitmap? {
+        val direct = extractVideoFrame { r -> r.setDataSource(context, uri) }
+        if (direct != null) return direct
+
+        val fixedFile = Mp4CttsFixer.ensureFixedCacheCopy(context, uri) ?: return null
+        return extractVideoFrame { r -> r.setDataSource(fixedFile.absolutePath) }
+    }
+
+    private fun extractVideoFrame(configure: (MediaMetadataRetriever) -> Unit): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            configure(retriever)
+            retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_NEXT_SYNC)
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun decodeSampledBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? {
+        val resolver = context.contentResolver
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val readResult = runCatching {
+            resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+        }
+        if (readResult.isFailure) return null
+
+        val rawW = boundsOpts.outWidth
+        val rawH = boundsOpts.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+
+        var sampleSize = 1
+        while (rawW / sampleSize > maxDim || rawH / sampleSize > maxDim) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return runCatching {
+            resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            }
+        }.getOrNull()
+    }
+}

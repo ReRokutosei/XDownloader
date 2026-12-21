@@ -47,6 +47,7 @@ data class TweetResult(
     val tweetId: String,
     val authorName: String,
     val authorHandle: String,
+    val authorAvatarUrl: String? = null,
     val text: String,
     val sourceApi: String,
     val media: List<TweetMediaItem>,
@@ -208,12 +209,15 @@ object XExtractor {
         }
 
         val legacy = result.optJSONObject("legacy") ?: JSONObject()
-        val userLegacy = result.optJSONObject("core")
+        val userResult = result.optJSONObject("core")
             ?.optJSONObject("user_results")
             ?.optJSONObject("result")
-            ?.optJSONObject("legacy")
+        val userLegacy = userResult?.optJSONObject("legacy")
         val authorName = userLegacy?.optString("name").orEmpty().ifBlank { "X User" }
         val authorHandle = userLegacy?.optString("screen_name").orEmpty().ifBlank { "unknown" }
+        val rawAvatar = userLegacy?.optString("profile_image_url_https").orEmpty()
+            .ifBlank { userResult?.optJSONObject("avatar")?.optString("image_url").orEmpty() }
+        val authorAvatarUrl = normalizeAvatarUrl(rawAvatar)
         val text = legacy.optString("full_text", "")
 
         val mediaList = mutableListOf<TweetMediaItem>()
@@ -231,6 +235,7 @@ object XExtractor {
             tweetId = tweetId,
             authorName = authorName,
             authorHandle = authorHandle,
+            authorAvatarUrl = authorAvatarUrl,
             text = text,
             sourceApi = "X GraphQL",
             media = mediaList,
@@ -271,6 +276,7 @@ object XExtractor {
         val user = json.optJSONObject("user")
         val authorName = user?.optString("name").orEmpty().ifBlank { "X User" }
         val authorHandle = user?.optString("screen_name").orEmpty().ifBlank { "unknown" }
+        val authorAvatarUrl = normalizeAvatarUrl(user?.optString("profile_image_url_https").orEmpty())
         val text = json.optString("text", "")
 
         val mediaList = mutableListOf<TweetMediaItem>()
@@ -284,6 +290,7 @@ object XExtractor {
             tweetId = tweetId,
             authorName = authorName,
             authorHandle = authorHandle,
+            authorAvatarUrl = authorAvatarUrl,
             text = text,
             sourceApi = "X Syndication",
             media = mediaList,
@@ -305,6 +312,7 @@ object XExtractor {
         val author = tweet.optJSONObject("author")
         val authorName = author?.optString("name").orEmpty().ifBlank { "X User" }
         val authorHandle = author?.optString("screen_name").orEmpty().ifBlank { "unknown" }
+        val authorAvatarUrl = normalizeAvatarUrl(author?.optString("avatar_url").orEmpty())
         val text = tweet.optString("text", "")
 
         val mediaList = mutableListOf<TweetMediaItem>()
@@ -381,6 +389,7 @@ object XExtractor {
             tweetId = tweetId,
             authorName = authorName,
             authorHandle = authorHandle,
+            authorAvatarUrl = authorAvatarUrl,
             text = text,
             sourceApi = "FxTwitter",
             media = mediaList,
@@ -483,6 +492,12 @@ object XExtractor {
             width = width,
             height = height,
         )
+    }
+
+    private fun normalizeAvatarUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        return trimmed.replace("_normal.", "_bigger.")
     }
 
     private fun parseDimensions(url: String): Pair<Int, Int>? {

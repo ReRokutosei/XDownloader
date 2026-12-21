@@ -164,6 +164,8 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                         mimeType = "video/mp4",
                         contentUri = uri.toString(),
                         timestampMs = System.currentTimeMillis(),
+                        tweetId = tweet.tweetId,
+                        authorAvatarUrl = tweet.authorAvatarUrl,
                     )
                     val newHistory = listOf(record) + _uiState.value.history
                     MediaDownloader.saveHistory(getApplication(), newHistory)
@@ -239,6 +241,8 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                         mimeType = photo.mimeType,
                         contentUri = uri.toString(),
                         timestampMs = System.currentTimeMillis(),
+                        tweetId = tweet.tweetId,
+                        authorAvatarUrl = tweet.authorAvatarUrl,
                     )
                     val newHistory = listOf(record) + _uiState.value.history
                     MediaDownloader.saveHistory(getApplication(), newHistory)
@@ -311,6 +315,8 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                             mimeType = photo.mimeType,
                             contentUri = uri.toString(),
                             timestampMs = System.currentTimeMillis(),
+                            tweetId = tweet.tweetId,
+                            authorAvatarUrl = tweet.authorAvatarUrl,
                         )
                     )
                 } else {
@@ -409,6 +415,8 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     mimeType = format.mimeType,
                     contentUri = uri.toString(),
                     timestampMs = System.currentTimeMillis(),
+                    tweetId = tweet.tweetId,
+                    authorAvatarUrl = tweet.authorAvatarUrl,
                 )
                 val newHistory = listOf(record) + _uiState.value.history
                 MediaDownloader.saveHistory(app, newHistory)

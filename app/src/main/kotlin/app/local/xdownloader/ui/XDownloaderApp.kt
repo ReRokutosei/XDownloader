@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +19,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,15 +35,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.local.xdownloader.BuildConfig
+import app.local.xdownloader.data.DownloadRecord
 import app.local.xdownloader.data.HeightAlignMode
 import app.local.xdownloader.data.ImageStitcher
+import app.local.xdownloader.data.MediaPreviewLoader
+import app.local.xdownloader.data.SavedMediaType
 import app.local.xdownloader.data.StitchOutputFormat
 import app.local.xdownloader.viewmodel.XDownloaderViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -51,6 +64,7 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
@@ -58,12 +72,17 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Image as ImageSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Video as VideoSymbol
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
@@ -91,8 +110,10 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
 
     val scrollBehavior = MiuixScrollBehavior()
     var showInfoDialog by remember { mutableStateOf(false) }
+    var viewingRecord by remember { mutableStateOf<DownloadRecord?>(null) }
 
-    Scaffold(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
         topBar = {
             TopAppBar(
                 title = "XDownloader",
@@ -451,13 +472,38 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                             color = MiuixTheme.colorScheme.onSurface,
                                                         )
                                                     }
-                                                    Slider(
-                                                        value = state.stitchQuality.toFloat(),
-                                                        onValueChange = { viewModel.updateStitchQuality(it.roundToInt()) },
-                                                        valueRange = 1f..100f,
-                                                        enabled = !isBusy,
+                                                    val haptic = LocalHapticFeedback.current
+                                                    Row(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                    )
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    ) {
+                                                        Slider(
+                                                            value = state.stitchQuality.toFloat(),
+                                                            onValueChange = { viewModel.updateStitchQuality(it.roundToInt()) },
+                                                            valueRange = 1f..100f,
+                                                            enabled = !isBusy,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                        QualityStepButton(
+                                                            symbol = MiuixIcons.Symbol.ChevronBackward,
+                                                            contentDescription = "降低质量",
+                                                            enabled = !isBusy && state.stitchQuality > 1,
+                                                            onClick = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                viewModel.updateStitchQuality(state.stitchQuality - 1)
+                                                            },
+                                                        )
+                                                        QualityStepButton(
+                                                            symbol = MiuixIcons.Symbol.ChevronForward,
+                                                            contentDescription = "提高质量",
+                                                            enabled = !isBusy && state.stitchQuality < 100,
+                                                            onClick = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                viewModel.updateStitchQuality(state.stitchQuality + 1)
+                                                            },
+                                                        )
+                                                    }
                                                 }
                                             }
 
@@ -518,55 +564,20 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                     items = state.history,
                     key = { it.id },
                 ) { rec ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(Uri.parse(rec.contentUri), rec.mimeType)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    runCatching { context.startActivity(intent) }.onFailure {
-                                        Toast.makeText(context, "无法打开文件", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = rec.fileName,
-                                    style = MiuixTheme.textStyles.body1,
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                    HistoryCard(
+                        rec = rec,
+                        onOpenMedia = { viewingRecord = rec },
+                        onOpenTweet = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(rec.resolvedTweetUrl)),
                                 )
-                                Text(
-                                    text = "@${rec.authorHandle}  ${rec.mediaType.label}",
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            }.onFailure {
+                                Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
                             }
-                            IconButton(onClick = { viewModel.removeHistory(rec.id) }) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                                    contentDescription = "删除",
-                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
+                        },
+                        onDelete = { viewModel.removeHistory(rec.id) },
+                    )
                 }
             }
         }
@@ -583,6 +594,197 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
             show = showInfoDialog,
             onDismiss = { showInfoDialog = false },
         )
+    }
+
+        viewingRecord?.let { rec ->
+            MediaViewerOverlay(
+                record = rec,
+                onDismiss = { viewingRecord = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun QualityStepButton(
+    symbol: VariableSymbol,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(SliderDefaults.MinHeight)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .alpha(if (enabled) 1f else 0.38f)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = rememberSymbolPainter(symbol),
+            contentDescription = contentDescription,
+            tint = MiuixTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun HistoryCard(
+    rec: DownloadRecord,
+    onOpenMedia: () -> Unit,
+    onOpenTweet: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val isVideo = rec.mediaType == SavedMediaType.VIDEO || rec.mediaType == SavedMediaType.GIF
+    var avatarBitmap by remember(rec.authorHandle, rec.authorAvatarUrl) { mutableStateOf<ImageBitmap?>(null) }
+    var thumbBitmap by remember(rec.contentUri) { mutableStateOf<ImageBitmap?>(null) }
+    var thumbLoaded by remember(rec.contentUri) { mutableStateOf(false) }
+
+    LaunchedEffect(rec.authorHandle, rec.authorAvatarUrl) {
+        avatarBitmap = MediaPreviewLoader.loadAvatar(context, rec.authorHandle, rec.authorAvatarUrl)
+    }
+
+    LaunchedEffect(rec.contentUri, isVideo) {
+        thumbLoaded = false
+        thumbBitmap = MediaPreviewLoader.loadThumbnail(context, rec.contentUri, isVideo)
+        thumbLoaded = true
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenMedia)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.secondaryContainer)
+                        .clickable(onClick = onOpenTweet),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (avatarBitmap != null) {
+                        Image(
+                            bitmap = avatarBitmap!!,
+                            contentDescription = "@${rec.authorHandle}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        val initial = rec.authorHandle.trim().trimStart('@').firstOrNull()?.uppercaseChar()?.toString() ?: "X"
+                        Text(
+                            text = initial,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "@${rec.authorHandle}",
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = rec.mediaType.label,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                    )
+                }
+                IconButton(
+                    onClick = onDelete,
+                    minWidth = 32.dp,
+                    minHeight = 32.dp,
+                ) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                        contentDescription = "删除",
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MiuixTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (thumbBitmap != null) {
+                    Image(
+                        bitmap = thumbBitmap!!,
+                        contentDescription = rec.fileName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (thumbLoaded) {
+                    Icon(
+                        painter = rememberSymbolPainter(
+                            if (isVideo) MiuixIcons.Symbol.VideoSymbol else MiuixIcons.Symbol.ImageSymbol,
+                        ),
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+
+                if (rec.mediaType == SavedMediaType.GIF) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "GIF",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = Color.White,
+                        )
+                    }
+                } else if (rec.mediaType == SavedMediaType.VIDEO) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.62f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

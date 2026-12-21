@@ -27,7 +27,22 @@ data class DownloadRecord(
     val mimeType: String,
     val contentUri: String,
     val timestampMs: Long,
-)
+    val tweetId: String = "",
+    val authorAvatarUrl: String? = null,
+) {
+    val resolvedTweetUrl: String
+        get() {
+            val tid = tweetId.takeIf { it.isNotBlank() }
+                ?: id.substringBefore('_').takeIf { it.length >= 10 && it.all(Char::isDigit) }
+            val handle = authorHandle.trim().trimStart('@')
+            return when {
+                tid != null && handle.isNotEmpty() -> "https://x.com/$handle/status/$tid"
+                tid != null -> "https://x.com/i/status/$tid"
+                handle.isNotEmpty() -> "https://x.com/$handle"
+                else -> "https://x.com"
+            }
+        }
+}
 
 object MediaDownloader {
 
@@ -96,6 +111,8 @@ object MediaDownloader {
                             mimeType = mime,
                             contentUri = o.optString("contentUri"),
                             timestampMs = o.optLong("timestampMs"),
+                            tweetId = o.optString("tweetId", ""),
+                            authorAvatarUrl = o.optString("authorAvatarUrl", "").takeIf { it.isNotBlank() },
                         )
                     )
                 }
@@ -116,6 +133,8 @@ object MediaDownloader {
                     put("isGif", rec.mediaType == SavedMediaType.GIF)
                     put("contentUri", rec.contentUri)
                     put("timestampMs", rec.timestampMs)
+                    if (rec.tweetId.isNotBlank()) put("tweetId", rec.tweetId)
+                    if (!rec.authorAvatarUrl.isNullOrBlank()) put("authorAvatarUrl", rec.authorAvatarUrl)
                 }
             )
         }
