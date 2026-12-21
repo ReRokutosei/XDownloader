@@ -157,12 +157,11 @@ fun XLoginScreen(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            databaseEnabled = true
                             useWideViewPort = true
                             loadWithOverviewMode = true
                             javaScriptCanOpenWindowsAutomatically = true
                             setSupportMultipleWindows(false)
-                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             userAgentString = MOBILE_CHROME_UA
                         }
 

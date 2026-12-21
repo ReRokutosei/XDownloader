@@ -65,8 +65,6 @@ data class StitchPlan(
 
 object ImageStitcher {
 
-    private const val MEMORY_LIMIT_RATIO = 0.5
-
     fun plan(dims: List<ImageDim>, alignMode: HeightAlignMode): StitchPlan? {
         if (dims.isEmpty()) return null
         val minH = dims.minOf { it.height }
@@ -132,7 +130,9 @@ object ImageStitcher {
             ?: return 512L * 1024L * 1024L
         val info = ActivityManager.MemoryInfo()
         am.getMemoryInfo(info)
-        return (info.totalMem * MEMORY_LIMIT_RATIO).toLong().coerceAtLeast(256L * 1024L * 1024L)
+        val availBudget = (info.availMem * 0.6).toLong()
+        val hardCap = 768L * 1024L * 1024L
+        return minOf(availBudget, hardCap).coerceAtLeast(256L * 1024L * 1024L)
     }
 
     fun readImageDimensions(file: File): ImageDim {

@@ -46,6 +46,7 @@ data class DownloadRecord(
 
 object MediaDownloader {
 
+    const val MAX_HISTORY = 500
     private const val PREFS_NAME = "xdownloader_prefs"
     private const val KEY_COOKIE = "x_cookie"
     private const val KEY_HISTORY = "download_history"
@@ -121,8 +122,9 @@ object MediaDownloader {
     }
 
     fun saveHistory(context: Context, list: List<DownloadRecord>) {
+        val snapshot = list.take(MAX_HISTORY)
         val arr = JSONArray()
-        list.take(500).forEach { rec ->
+        snapshot.forEach { rec ->
             arr.put(
                 JSONObject().apply {
                     put("id", rec.id)

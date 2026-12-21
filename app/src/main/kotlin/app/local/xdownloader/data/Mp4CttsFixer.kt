@@ -1,5 +1,6 @@
 package app.local.xdownloader.data
 
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -10,6 +11,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.security.MessageDigest
 
 /**
  * Repairs malformed `ctts` box headers emitted by Twitter's `Twitter-vork muxer`
@@ -42,7 +44,7 @@ object Mp4CttsFixer {
      */
     suspend fun ensureFixedCacheCopy(context: Context, uri: Uri): File? = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "fixed_mp4").apply { mkdirs() }
-        val key = uri.toString().hashCode().toUInt().toString(16)
+        val key = cacheKeyForUri(uri)
         val cached = File(dir, "$key.mp4")
         if (cached.exists() && cached.length() > 0L) {
             return@withContext cached
@@ -62,10 +64,33 @@ object Mp4CttsFixer {
                 tmp.copyTo(cached, overwrite = true)
                 tmp.delete()
             }
+            pruneCache(dir)
             cached
         }.onFailure {
             tmp.delete()
         }.getOrNull()
+    }
+
+    private fun cacheKeyForUri(uri: Uri): String {
+        runCatching { ContentUris.parseId(uri) }.getOrNull()?.let { return "ms_$it" }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(uri.toString().toByteArray(Charsets.UTF_8))
+        return buildString(16) {
+            for (i in 0 until 8) {
+                val v = digest[i].toInt() and 0xFF
+                append(v.toString(16).padStart(2, '0'))
+            }
+        }
+    }
+
+    private fun pruneCache(dir: File, maxFiles: Int = 30) {
+        val mp4Files = dir.listFiles { file ->
+            file.isFile && file.name.endsWith(".mp4")
+        } ?: return
+        if (mp4Files.size <= maxFiles) return
+        mp4Files.sortedBy { it.lastModified() }
+            .take(mp4Files.size - maxFiles)
+            .forEach { it.delete() }
     }
 
     private fun fixChannel(channel: FileChannel): Boolean {

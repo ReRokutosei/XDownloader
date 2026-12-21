@@ -63,6 +63,7 @@ import app.local.xdownloader.data.SavedMediaType
 import app.local.xdownloader.data.StitchOutputFormat
 import app.local.xdownloader.data.TweetMediaItem
 import app.local.xdownloader.viewmodel.XDownloaderViewModel
+import app.local.xdownloader.viewmodel.mediaProgressKey
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -324,7 +325,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                 if (mediaItems.size == 1) {
                                     val mediaItem = mediaItems.first()
                                     val selectedIdx = state.selectedVariants[mediaItem.index] ?: 0
-                                    val progress = state.downloadingProgress[mediaItem.index]
+                                    val progress = state.downloadingProgress[mediaProgressKey(tweet.tweetId, mediaItem.index)]
 
                                     RemotePreviewTile(
                                         url = mediaItem.thumbnailUrl,
@@ -377,7 +378,10 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 } else {
-                                    val anyBusy = state.isDownloadingAllMedia || state.downloadingProgress.isNotEmpty()
+                                    val tweetPrefix = "${tweet.tweetId}_"
+                                    val isDownloadingAllThisTweet = state.downloadingAllTweetId == tweet.tweetId
+                                    val anyBusy = state.downloadingAllTweetId != null ||
+                                        state.downloadingProgress.keys.any { it.startsWith(tweetPrefix) }
                                     LazyRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -389,7 +393,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                             val selectedIdx = state.selectedVariants[mediaItem.index] ?: 0
                                             val selectedVariant = mediaItem.variants.getOrNull(selectedIdx)
                                                 ?: mediaItem.variants.firstOrNull()
-                                            val progress = state.downloadingProgress[mediaItem.index]
+                                            val progress = state.downloadingProgress[mediaProgressKey(tweet.tweetId, mediaItem.index)]
                                             val hasMultipleVariants = mediaItem.variants.size > 1
 
                                             Column(
@@ -432,7 +436,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                     }
                                                     DownloadIconPill(
                                                         progress = progress,
-                                                        enabled = progress == null && !state.isDownloadingAllMedia,
+                                                        enabled = progress == null && state.downloadingAllTweetId == null,
                                                         onClick = { viewModel.downloadMedia(mediaItem) },
                                                         modifier = if (hasMultipleVariants) {
                                                             Modifier
@@ -450,7 +454,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                     }
 
                                     TextButton(
-                                        text = if (state.isDownloadingAllMedia) "下载中" else "保存全部",
+                                        text = if (isDownloadingAllThisTweet) "下载中" else "保存全部",
                                         onClick = { viewModel.downloadAllMedia() },
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         enabled = !anyBusy,
@@ -527,7 +531,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                             items = photos,
                                             key = { "photo_tile_${tweet.tweetId}_${it.index}" },
                                         ) { photo ->
-                                            val itemProgress = state.photoItemProgress[photo.index]
+                                            val itemProgress = state.photoItemProgress[mediaProgressKey(tweet.tweetId, photo.index)]
                                             Column(
                                                 modifier = Modifier.width(90.dp),
                                                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -710,6 +714,9 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                     state.stitchEnabled -> "拼接并保存"
                                     else -> "保存全部"
                                 }
+                                val hasPhotoItemDownloading = state.photoItemProgress.keys.any {
+                                    it.startsWith("${tweet.tweetId}_")
+                                }
                                 TextButton(
                                     text = btnText,
                                     onClick = {
@@ -722,7 +729,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                         }
                                     },
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    enabled = !isBusy && stitchError == null && state.photoItemProgress.isEmpty(),
+                                    enabled = !isBusy && stitchError == null && !hasPhotoItemDownloading,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }

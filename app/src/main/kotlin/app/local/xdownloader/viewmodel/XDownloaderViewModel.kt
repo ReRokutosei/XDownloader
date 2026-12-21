@@ -16,12 +16,17 @@ import app.local.xdownloader.data.TweetMediaItem
 import app.local.xdownloader.data.TweetPhotoItem
 import app.local.xdownloader.data.TweetResult
 import app.local.xdownloader.data.XExtractor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+
+fun mediaProgressKey(tweetId: String, index: Int): String = "${tweetId}_$index"
 
 data class XDownloaderUiState(
     val urlInput: String = "",
@@ -29,15 +34,15 @@ data class XDownloaderUiState(
     val errorMessage: String? = null,
     val tweetResult: TweetResult? = null,
     val selectedVariants: Map<Int, Int> = emptyMap(),
-    val downloadingProgress: Map<Int, Float> = emptyMap(),
-    val isDownloadingAllMedia: Boolean = false,
+    val downloadingProgress: Map<String, Float> = emptyMap(),
+    val downloadingAllTweetId: String? = null,
     val stitchEnabled: Boolean = false,
     val stitchFormat: StitchOutputFormat = StitchOutputFormat.PNG,
     val stitchQuality: Int = 95,
     val heightAlignMode: HeightAlignMode = HeightAlignMode.MIN,
     val photoTaskProgress: Float? = null,
     val photoTaskStatus: String? = null,
-    val photoItemProgress: Map<Int, Float> = emptyMap(),
+    val photoItemProgress: Map<String, Float> = emptyMap(),
     val cookie: String = "",
     val showCookieDialog: Boolean = false,
     val showWebLogin: Boolean = false,
@@ -69,6 +74,17 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         )
     )
     val uiState: StateFlow<XDownloaderUiState> = _uiState.asStateFlow()
+    private val historyWriteMutex = Mutex()
+
+    private fun commitHistory(list: List<DownloadRecord>): List<DownloadRecord> {
+        val trimmed = list.take(MediaDownloader.MAX_HISTORY)
+        viewModelScope.launch(Dispatchers.IO) {
+            historyWriteMutex.withLock {
+                MediaDownloader.saveHistory(getApplication(), trimmed)
+            }
+        }
+        return trimmed
+    }
 
     fun updateUrl(input: String) {
         _uiState.update { it.copy(urlInput = input, errorMessage = null) }
@@ -94,13 +110,10 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     errorMessage = null,
                     tweetResult = null,
                     selectedVariants = emptyMap(),
-                    downloadingProgress = emptyMap(),
-                    isDownloadingAllMedia = false,
                     stitchEnabled = false,
                     heightAlignMode = HeightAlignMode.MIN,
                     photoTaskProgress = null,
                     photoTaskStatus = null,
-                    photoItemProgress = emptyMap(),
                 )
             }
             runCatching {
@@ -128,6 +141,21 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    private fun dismissIfCurrentTweet(
+        state: XDownloaderUiState,
+        tweetId: String,
+        shouldDismiss: Boolean,
+    ): XDownloaderUiState {
+        if (!shouldDismiss || state.tweetResult?.tweetId != tweetId) return state
+        return state.copy(
+            tweetResult = null,
+            urlInput = "",
+            selectedVariants = emptyMap(),
+            stitchEnabled = false,
+            heightAlignMode = HeightAlignMode.MIN,
+        )
+    }
+
     fun selectVariant(mediaIndex: Int, variantIndex: Int) {
         _uiState.update { state ->
             state.copy(selectedVariants = state.selectedVariants + (mediaIndex to variantIndex))
@@ -136,16 +164,17 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
 
     fun downloadMedia(item: TweetMediaItem) {
         val tweet = _uiState.value.tweetResult ?: return
+        val progressKey = mediaProgressKey(tweet.tweetId, item.index)
         val variantIdx = _uiState.value.selectedVariants[item.index] ?: 0
         val variant = item.variants.getOrNull(variantIdx) ?: item.variants.firstOrNull() ?: return
-        if (_uiState.value.downloadingProgress.containsKey(item.index)) return
+        if (_uiState.value.downloadingProgress.containsKey(progressKey)) return
 
         val safeAuthor = tweet.authorHandle.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "x" }
         val tag = if (item.isGif) "gif" else "vid"
         val fileName = "x_${safeAuthor}_${tweet.tweetId}_${tag}${item.index}.mp4"
 
         viewModelScope.launch {
-            _uiState.update { it.copy(downloadingProgress = it.downloadingProgress + (item.index to 0.01f)) }
+            _uiState.update { it.copy(downloadingProgress = it.downloadingProgress + (progressKey to 0.01f)) }
             runCatching {
                 MediaDownloader.downloadToMediaStore(
                     context = getApplication(),
@@ -153,7 +182,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     fileName = fileName,
                     onProgress = { progress ->
                         _uiState.update { state ->
-                            state.copy(downloadingProgress = state.downloadingProgress + (item.index to progress))
+                            state.copy(downloadingProgress = state.downloadingProgress + (progressKey to progress))
                         }
                     },
                 )
@@ -171,20 +200,24 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                         tweetId = tweet.tweetId,
                         authorAvatarUrl = tweet.authorAvatarUrl,
                     )
-                    val newHistory = listOf(record) + _uiState.value.history
-                    MediaDownloader.saveHistory(getApplication(), newHistory)
+                    val newHistory = commitHistory(listOf(record) + _uiState.value.history)
+                    val shouldDismiss = tweet.media.size == 1 && tweet.photos.isEmpty()
                     _uiState.update { state ->
-                        state.copy(
-                            downloadingProgress = state.downloadingProgress - item.index,
-                            history = newHistory,
-                            toastMessage = "已保存到 Movies/XDownloader/$fileName",
+                        dismissIfCurrentTweet(
+                            state.copy(
+                                downloadingProgress = state.downloadingProgress - progressKey,
+                                history = newHistory,
+                                toastMessage = "已保存到 Movies/XDownloader/$fileName",
+                            ),
+                            tweetId = tweet.tweetId,
+                            shouldDismiss = shouldDismiss,
                         )
                     }
                 },
                 onFailure = { err ->
                     _uiState.update { state ->
                         state.copy(
-                            downloadingProgress = state.downloadingProgress - item.index,
+                            downloadingProgress = state.downloadingProgress - progressKey,
                             toastMessage = "下载失败: ${err.message}",
                         )
                     }
@@ -197,24 +230,28 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         val state = _uiState.value
         val tweet = state.tweetResult ?: return
         val items = tweet.media
-        if (items.isEmpty() || state.isDownloadingAllMedia || state.downloadingProgress.isNotEmpty()) return
+        val tweetPrefix = "${tweet.tweetId}_"
+        val hasTweetDownload = state.downloadingProgress.keys.any { it.startsWith(tweetPrefix) }
+        if (items.isEmpty() || state.downloadingAllTweetId != null || hasTweetDownload) return
         if (items.size == 1) {
             downloadMedia(items.first())
             return
         }
 
         val safeAuthor = tweet.authorHandle.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "x" }
+        val targetTweetId = tweet.tweetId
         viewModelScope.launch {
-            _uiState.update { it.copy(isDownloadingAllMedia = true) }
+            _uiState.update { it.copy(downloadingAllTweetId = targetTweetId) }
             val newRecords = mutableListOf<DownloadRecord>()
             var lastError: String? = null
             for (item in items) {
+                val progressKey = mediaProgressKey(targetTweetId, item.index)
                 val variantIdx = _uiState.value.selectedVariants[item.index] ?: 0
                 val variant = item.variants.getOrNull(variantIdx) ?: item.variants.firstOrNull() ?: continue
                 val tag = if (item.isGif) "gif" else "vid"
-                val fileName = "x_${safeAuthor}_${tweet.tweetId}_${tag}${item.index}.mp4"
+                val fileName = "x_${safeAuthor}_${targetTweetId}_${tag}${item.index}.mp4"
                 _uiState.update { st ->
-                    st.copy(downloadingProgress = st.downloadingProgress + (item.index to 0.01f))
+                    st.copy(downloadingProgress = st.downloadingProgress + (progressKey to 0.01f))
                 }
                 val res = runCatching {
                     MediaDownloader.downloadToMediaStore(
@@ -223,27 +260,27 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                         fileName = fileName,
                         onProgress = { progress ->
                             _uiState.update { st ->
-                                st.copy(downloadingProgress = st.downloadingProgress + (item.index to progress))
+                                st.copy(downloadingProgress = st.downloadingProgress + (progressKey to progress))
                             }
                         },
                     )
                 }
                 _uiState.update { st ->
-                    st.copy(downloadingProgress = st.downloadingProgress - item.index)
+                    st.copy(downloadingProgress = st.downloadingProgress - progressKey)
                 }
                 val uri = res.getOrNull()
                 if (uri != null) {
                     val savedType = if (item.isGif) SavedMediaType.GIF else SavedMediaType.VIDEO
                     newRecords.add(
                         DownloadRecord(
-                            id = "${tweet.tweetId}_${item.index}_${System.currentTimeMillis()}",
+                            id = "${targetTweetId}_${item.index}_${System.currentTimeMillis()}",
                             fileName = fileName,
                             authorHandle = tweet.authorHandle,
                             mediaType = savedType,
                             mimeType = "video/mp4",
                             contentUri = uri.toString(),
                             timestampMs = System.currentTimeMillis(),
-                            tweetId = tweet.tweetId,
+                            tweetId = targetTweetId,
                             authorAvatarUrl = tweet.authorAvatarUrl,
                         )
                     )
@@ -252,20 +289,26 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
 
-            val mergedHistory = newRecords.reversed() + _uiState.value.history
-            if (newRecords.isNotEmpty()) {
-                MediaDownloader.saveHistory(getApplication(), mergedHistory)
+            val mergedHistory = if (newRecords.isNotEmpty()) {
+                commitHistory(newRecords.reversed() + _uiState.value.history)
+            } else {
+                _uiState.value.history
             }
             val msg = when {
                 newRecords.size == items.size -> "已保存 ${items.size} 个媒体"
                 newRecords.isNotEmpty() -> "已保存 ${newRecords.size}/${items.size} 个媒体"
                 else -> "下载失败: ${lastError ?: "未知错误"}"
             }
+            val shouldDismiss = newRecords.size == items.size && tweet.photos.isEmpty()
             _uiState.update { st ->
-                st.copy(
-                    isDownloadingAllMedia = false,
-                    history = if (newRecords.isNotEmpty()) mergedHistory else st.history,
-                    toastMessage = msg,
+                dismissIfCurrentTweet(
+                    st.copy(
+                        downloadingAllTweetId = null,
+                        history = mergedHistory,
+                        toastMessage = msg,
+                    ),
+                    tweetId = targetTweetId,
+                    shouldDismiss = shouldDismiss,
                 )
             }
         }
@@ -274,13 +317,14 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
     fun downloadPhotoItem(photo: TweetPhotoItem) {
         val state = _uiState.value
         val tweet = state.tweetResult ?: return
-        if (state.photoTaskProgress != null || state.photoItemProgress.containsKey(photo.index)) return
+        val progressKey = mediaProgressKey(tweet.tweetId, photo.index)
+        if (state.photoTaskProgress != null || state.photoItemProgress.containsKey(progressKey)) return
         val safeAuthor = tweet.authorHandle.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "x" }
         val fileName = "x_${safeAuthor}_${tweet.tweetId}_img${photo.index}.${photo.extension}"
 
         viewModelScope.launch {
             _uiState.update { st ->
-                st.copy(photoItemProgress = st.photoItemProgress + (photo.index to 0.01f))
+                st.copy(photoItemProgress = st.photoItemProgress + (progressKey to 0.01f))
             }
             runCatching {
                 MediaDownloader.downloadImageToMediaStore(
@@ -290,7 +334,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     mimeType = photo.mimeType,
                     onProgress = { p ->
                         _uiState.update { st ->
-                            st.copy(photoItemProgress = st.photoItemProgress + (photo.index to p))
+                            st.copy(photoItemProgress = st.photoItemProgress + (progressKey to p))
                         }
                     },
                 )
@@ -307,11 +351,10 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                         tweetId = tweet.tweetId,
                         authorAvatarUrl = tweet.authorAvatarUrl,
                     )
-                    val newHistory = listOf(record) + _uiState.value.history
-                    MediaDownloader.saveHistory(getApplication(), newHistory)
+                    val newHistory = commitHistory(listOf(record) + _uiState.value.history)
                     _uiState.update { st ->
                         st.copy(
-                            photoItemProgress = st.photoItemProgress - photo.index,
+                            photoItemProgress = st.photoItemProgress - progressKey,
                             history = newHistory,
                             toastMessage = "已保存 $fileName",
                         )
@@ -320,7 +363,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                 onFailure = { err ->
                     _uiState.update { st ->
                         st.copy(
-                            photoItemProgress = st.photoItemProgress - photo.index,
+                            photoItemProgress = st.photoItemProgress - progressKey,
                             toastMessage = "下载失败: ${err.message}",
                         )
                     }
@@ -384,14 +427,18 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                         tweetId = tweet.tweetId,
                         authorAvatarUrl = tweet.authorAvatarUrl,
                     )
-                    val newHistory = listOf(record) + _uiState.value.history
-                    MediaDownloader.saveHistory(getApplication(), newHistory)
+                    val newHistory = commitHistory(listOf(record) + _uiState.value.history)
+                    val shouldDismiss = tweet.photos.size == 1 && tweet.media.isEmpty()
                     _uiState.update {
-                        it.copy(
-                            photoTaskProgress = null,
-                            photoTaskStatus = null,
-                            history = newHistory,
-                            toastMessage = "已保存 $fileName",
+                        dismissIfCurrentTweet(
+                            it.copy(
+                                photoTaskProgress = null,
+                                photoTaskStatus = null,
+                                history = newHistory,
+                                toastMessage = "已保存 $fileName",
+                            ),
+                            tweetId = tweet.tweetId,
+                            shouldDismiss = shouldDismiss,
                         )
                     }
                 },
@@ -464,21 +511,27 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
 
-            val mergedHistory = newRecords.reversed() + _uiState.value.history
-            if (newRecords.isNotEmpty()) {
-                MediaDownloader.saveHistory(getApplication(), mergedHistory)
+            val mergedHistory = if (newRecords.isNotEmpty()) {
+                commitHistory(newRecords.reversed() + _uiState.value.history)
+            } else {
+                _uiState.value.history
             }
             val msg = when {
                 newRecords.size == total -> "已保存 $total 张图片"
                 newRecords.isNotEmpty() -> "已保存 ${newRecords.size}/$total 张图片"
                 else -> "下载失败: ${lastError ?: "未知错误"}"
             }
+            val shouldDismiss = newRecords.size == total && tweet.media.isEmpty()
             _uiState.update {
-                it.copy(
-                    photoTaskProgress = null,
-                    photoTaskStatus = null,
-                    history = if (newRecords.isNotEmpty()) mergedHistory else it.history,
-                    toastMessage = msg,
+                dismissIfCurrentTweet(
+                    it.copy(
+                        photoTaskProgress = null,
+                        photoTaskStatus = null,
+                        history = mergedHistory,
+                        toastMessage = msg,
+                    ),
+                    tweetId = tweet.tweetId,
+                    shouldDismiss = shouldDismiss,
                 )
             }
         }
@@ -558,14 +611,18 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     tweetId = tweet.tweetId,
                     authorAvatarUrl = tweet.authorAvatarUrl,
                 )
-                val newHistory = listOf(record) + _uiState.value.history
-                MediaDownloader.saveHistory(app, newHistory)
+                val newHistory = commitHistory(listOf(record) + _uiState.value.history)
+                val shouldDismiss = tweet.media.isEmpty()
                 _uiState.update {
-                    it.copy(
-                        photoTaskProgress = null,
-                        photoTaskStatus = null,
-                        history = newHistory,
-                        toastMessage = "已保存 $fileName",
+                    dismissIfCurrentTweet(
+                        it.copy(
+                            photoTaskProgress = null,
+                            photoTaskStatus = null,
+                            history = newHistory,
+                            toastMessage = "已保存 $fileName",
+                        ),
+                        tweetId = tweet.tweetId,
+                        shouldDismiss = shouldDismiss,
                     )
                 }
             } catch (err: OutOfMemoryError) {
@@ -636,21 +693,19 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun removeHistory(recordId: String) {
-        val updated = _uiState.value.history.filterNot { it.id == recordId }
-        MediaDownloader.saveHistory(getApplication(), updated)
+        val updated = commitHistory(_uiState.value.history.filterNot { it.id == recordId })
         _uiState.update { it.copy(history = updated) }
     }
 
     fun removeHistoryItems(recordIds: Set<String>) {
         if (recordIds.isEmpty()) return
-        val updated = _uiState.value.history.filterNot { it.id in recordIds }
-        MediaDownloader.saveHistory(getApplication(), updated)
+        val updated = commitHistory(_uiState.value.history.filterNot { it.id in recordIds })
         _uiState.update { it.copy(history = updated) }
     }
 
     fun clearAllHistory() {
-        MediaDownloader.saveHistory(getApplication(), emptyList())
-        _uiState.update { it.copy(history = emptyList()) }
+        val updated = commitHistory(emptyList())
+        _uiState.update { it.copy(history = updated) }
     }
 
     fun clearToast() {
