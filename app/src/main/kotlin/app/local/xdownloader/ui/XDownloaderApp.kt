@@ -14,19 +14,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,10 +45,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,7 +66,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
@@ -70,7 +74,6 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -79,6 +82,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Image as ImageSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
+import top.yukonga.miuix.kmp.icon.symbol.Paste
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Video as VideoSymbol
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -108,42 +112,49 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
         return
     }
 
-    val scrollBehavior = MiuixScrollBehavior()
     var showInfoDialog by remember { mutableStateOf(false) }
     var viewingRecord by remember { mutableStateOf<DownloadRecord?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
         topBar = {
-            TopAppBar(
-                title = "XDownloader",
-                subtitle = if (state.cookie.isNotEmpty()) "已登录" else "",
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    IconButton(onClick = { viewModel.openCookieDialog() }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreSettings),
-                            contentDescription = "Cookie",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
-                    IconButton(onClick = { showInfoDialog = true }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
-                            contentDescription = "关于",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MiuixTheme.colorScheme.surface)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Only By Chasing the Wind",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { viewModel.openCookieDialog() }) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreSettings),
+                        contentDescription = "Cookie",
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+                IconButton(onClick = { showInfoDialog = true }) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
+                        contentDescription = "关于",
+                        tint = MiuixTheme.colorScheme.onSurface,
+                    )
+                }
+            }
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 8.dp,
+                top = innerPadding.calculateTopPadding() + 4.dp,
                 bottom = innerPadding.calculateBottomPadding() + 24.dp,
                 start = 12.dp,
                 end = 12.dp,
@@ -151,60 +162,61 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "input_card") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        TextField(
-                            value = state.urlInput,
-                            onValueChange = { viewModel.updateUrl(it) },
-                            label = "推文链接",
-                            useLabelAsPlaceholder = true,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            trailingIcon = if (state.urlInput.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { viewModel.updateUrl("") }) {
-                                        Icon(
-                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
-                                            contentDescription = "清除",
-                                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                        )
-                                    }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextField(
+                        value = state.urlInput,
+                        onValueChange = { viewModel.updateUrl(it) },
+                        label = "推文链接",
+                        useLabelAsPlaceholder = true,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { viewModel.parseCurrentUrl() }),
+                        modifier = Modifier.weight(1f),
+                        trailingIcon = {
+                            if (state.urlInput.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.updateUrl("") }) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                        contentDescription = "清除",
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    )
                                 }
                             } else {
-                                null
-                            },
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            TextButton(
-                                text = "粘贴",
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                    if (clip.isNotBlank()) {
-                                        viewModel.handleIncomingText(clip)
-                                    } else {
-                                        Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                                enabled = !state.isParsing,
-                            )
-                            TextButton(
-                                text = if (state.isParsing) "解析中" else "解析",
-                                onClick = { viewModel.parseCurrentUrl() },
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                modifier = Modifier.weight(1f),
-                                enabled = !state.isParsing,
-                            )
-                        }
-                    }
+                                IconButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                        if (clip.isNotBlank()) {
+                                            viewModel.handleIncomingText(clip)
+                                        } else {
+                                            Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    enabled = !state.isParsing,
+                                ) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Paste),
+                                        contentDescription = "粘贴",
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    TextButton(
+                        text = if (state.isParsing) "解析中" else "解析",
+                        onClick = { viewModel.parseCurrentUrl() },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        enabled = !state.isParsing,
+                        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                        modifier = Modifier.fillMaxHeight(),
+                    )
                 }
             }
 
@@ -867,6 +879,26 @@ private fun CookieSettingsDialog(
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val isLoggedIn = initialCookie.isNotEmpty()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (isLoggedIn) Color(0xFF34C759) else Color(0xFFFF453A)),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isLoggedIn) "已登录" else "未登录",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+
             TextButton(
                 text = "网页登录",
                 onClick = onOpenWebLogin,

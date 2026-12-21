@@ -9,12 +9,14 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import app.local.xdownloader.ui.XDownloaderApp
 import app.local.xdownloader.viewmodel.XDownloaderViewModel
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 class MainActivity : ComponentActivity() {
 
@@ -39,6 +41,8 @@ class MainActivity : ComponentActivity() {
             val themeController = remember(isDark) {
                 ThemeController(
                     colorSchemeMode = ColorSchemeMode.MonetSystem,
+                    keyColor = Color.Black,
+                    paletteStyle = ThemePaletteStyle.Monochrome,
                     isDark = isDark,
                 )
             }
