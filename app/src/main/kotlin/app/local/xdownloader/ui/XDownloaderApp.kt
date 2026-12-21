@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -113,7 +115,9 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
     }
 
     var showInfoDialog by remember { mutableStateOf(false) }
-    var viewingRecord by remember { mutableStateOf<DownloadRecord?>(null) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var viewingMedia by remember { mutableStateOf<Pair<List<DownloadRecord>, Int>?>(null) }
+    val historyGroups = remember(state.history) { groupHistory(state.history) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -567,28 +571,49 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                 }
             }
 
-            if (state.history.isNotEmpty()) {
+            if (historyGroups.isNotEmpty()) {
                 item(key = "history_title") {
-                    SmallTitle(text = "下载记录 (${state.history.size})")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        SmallTitle(text = "下载记录 (${state.history.size})")
+                        IconButton(
+                            onClick = { showClearHistoryDialog = true },
+                            minWidth = 32.dp,
+                            minHeight = 32.dp,
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                contentDescription = "清空记录",
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
 
                 items(
-                    items = state.history,
-                    key = { it.id },
-                ) { rec ->
+                    items = historyGroups,
+                    key = { it.key },
+                ) { group ->
+                    val primary = group.records.first()
                     HistoryCard(
-                        rec = rec,
-                        onOpenMedia = { viewingRecord = rec },
+                        group = group,
+                        onOpenMedia = { idx -> viewingMedia = group.records to idx },
                         onOpenTweet = {
                             runCatching {
                                 context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(rec.resolvedTweetUrl)),
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(primary.resolvedTweetUrl)),
                                 )
                             }.onFailure {
                                 Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        onDelete = { viewModel.removeHistory(rec.id) },
+                        onDelete = {
+                            viewModel.removeHistoryItems(group.records.mapTo(mutableSetOf()) { it.id })
+                        },
                     )
                 }
             }
@@ -606,12 +631,82 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
             show = showInfoDialog,
             onDismiss = { showInfoDialog = false },
         )
+
+        ClearHistoryDialog(
+            show = showClearHistoryDialog,
+            onDismiss = { showClearHistoryDialog = false },
+            onConfirm = {
+                showClearHistoryDialog = false
+                viewModel.clearAllHistory()
+            },
+        )
     }
 
-        viewingRecord?.let { rec ->
+        viewingMedia?.let { (records, index) ->
             MediaViewerOverlay(
-                record = rec,
-                onDismiss = { viewingRecord = null },
+                records = records,
+                initialIndex = index,
+                onDismiss = { viewingMedia = null },
+            )
+        }
+    }
+}
+
+private data class HistoryGroup(
+    val key: String,
+    val records: List<DownloadRecord>,
+)
+
+private val MEDIA_INDEX_REGEX = Regex("""_(?:img|vid|gif)(\d+)\.""")
+
+private fun groupHistory(history: List<DownloadRecord>): List<HistoryGroup> {
+    val buckets = LinkedHashMap<String, MutableList<DownloadRecord>>()
+    for (rec in history) {
+        val canGroup = rec.mediaType != SavedMediaType.STITCH && rec.tweetId.isNotBlank()
+        val key = if (canGroup) "tweet_${rec.tweetId}" else "single_${rec.id}"
+        buckets.getOrPut(key) { mutableListOf() }.add(rec)
+    }
+    return buckets.map { (key, list) ->
+        val ordered = if (list.size > 1) {
+            list.sortedWith(
+                compareBy(
+                    { MEDIA_INDEX_REGEX.find(it.fileName)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Int.MAX_VALUE },
+                    { it.timestampMs },
+                ),
+            )
+        } else {
+            list
+        }
+        HistoryGroup(key = key, records = ordered)
+    }
+}
+
+@Composable
+private fun ClearHistoryDialog(
+    show: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    OverlayDialog(
+        show = show,
+        title = "清空记录",
+        summary = "确认清空全部下载记录？",
+        onDismissRequest = onDismiss,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TextButton(
+                text = "取消",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = "清空",
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -644,32 +739,31 @@ private fun QualityStepButton(
 
 @Composable
 private fun HistoryCard(
-    rec: DownloadRecord,
-    onOpenMedia: () -> Unit,
+    group: HistoryGroup,
+    onOpenMedia: (Int) -> Unit,
     onOpenTweet: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
-    val isVideo = rec.mediaType == SavedMediaType.VIDEO || rec.mediaType == SavedMediaType.GIF
-    var avatarBitmap by remember(rec.authorHandle, rec.authorAvatarUrl) { mutableStateOf<ImageBitmap?>(null) }
-    var thumbBitmap by remember(rec.contentUri) { mutableStateOf<ImageBitmap?>(null) }
-    var thumbLoaded by remember(rec.contentUri) { mutableStateOf(false) }
+    val primary = group.records.first()
+    val avatarCandidate = group.records.firstOrNull { !it.authorAvatarUrl.isNullOrBlank() }?.authorAvatarUrl
+    var avatarBitmap by remember(primary.authorHandle, avatarCandidate) { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(rec.authorHandle, rec.authorAvatarUrl) {
-        avatarBitmap = MediaPreviewLoader.loadAvatar(context, rec.authorHandle, rec.authorAvatarUrl)
+    LaunchedEffect(primary.authorHandle, avatarCandidate) {
+        avatarBitmap = MediaPreviewLoader.loadAvatar(context, primary.authorHandle, avatarCandidate)
     }
 
-    LaunchedEffect(rec.contentUri, isVideo) {
-        thumbLoaded = false
-        thumbBitmap = MediaPreviewLoader.loadThumbnail(context, rec.contentUri, isVideo)
-        thumbLoaded = true
+    val typeLabel = if (group.records.size == 1) {
+        primary.mediaType.label
+    } else {
+        val types = group.records.map { it.mediaType }.toSet()
+        if (types.size == 1) "${types.first().label} ${group.records.size}" else "${group.records.size} 项"
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenMedia)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -688,12 +782,12 @@ private fun HistoryCard(
                     if (avatarBitmap != null) {
                         Image(
                             bitmap = avatarBitmap!!,
-                            contentDescription = "@${rec.authorHandle}",
+                            contentDescription = "@${primary.authorHandle}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        val initial = rec.authorHandle.trim().trimStart('@').firstOrNull()?.uppercaseChar()?.toString() ?: "X"
+                        val initial = primary.authorHandle.trim().trimStart('@').firstOrNull()?.uppercaseChar()?.toString() ?: "X"
                         Text(
                             text = initial,
                             style = MiuixTheme.textStyles.footnote1,
@@ -708,7 +802,7 @@ private fun HistoryCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "@${rec.authorHandle}",
+                        text = "@${primary.authorHandle}",
                         style = MiuixTheme.textStyles.body1,
                         color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -716,7 +810,7 @@ private fun HistoryCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
-                        text = rec.mediaType.label,
+                        text = typeLabel,
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
@@ -736,65 +830,116 @@ private fun HistoryCard(
                 }
             }
 
+            if (group.records.size == 1) {
+                MediaPreviewTile(
+                    rec = primary,
+                    reqWidth = 720,
+                    reqHeight = 360,
+                    onClick = { onOpenMedia(0) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp),
+                )
+            } else {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(
+                        items = group.records,
+                        key = { _, rec -> rec.id },
+                    ) { index, rec ->
+                        MediaPreviewTile(
+                            rec = rec,
+                            reqWidth = 360,
+                            reqHeight = 480,
+                            onClick = { onOpenMedia(index) },
+                            modifier = Modifier
+                                .width(90.dp)
+                                .height(120.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaPreviewTile(
+    rec: DownloadRecord,
+    reqWidth: Int,
+    reqHeight: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val isVideo = rec.mediaType == SavedMediaType.VIDEO || rec.mediaType == SavedMediaType.GIF
+    var thumbBitmap by remember(rec.contentUri, reqWidth, reqHeight) { mutableStateOf<ImageBitmap?>(null) }
+    var thumbLoaded by remember(rec.contentUri, reqWidth, reqHeight) { mutableStateOf(false) }
+
+    LaunchedEffect(rec.contentUri, isVideo, reqWidth, reqHeight) {
+        thumbLoaded = false
+        thumbBitmap = MediaPreviewLoader.loadThumbnail(context, rec.contentUri, isVideo, reqWidth, reqHeight)
+        thumbLoaded = true
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (thumbBitmap != null) {
+            Image(
+                bitmap = thumbBitmap!!,
+                contentDescription = rec.fileName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (thumbLoaded) {
+            Icon(
+                painter = rememberSymbolPainter(
+                    if (isVideo) MiuixIcons.Symbol.VideoSymbol else MiuixIcons.Symbol.ImageSymbol,
+                ),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+
+        if (rec.mediaType == SavedMediaType.GIF) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MiuixTheme.colorScheme.secondaryContainer),
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "GIF",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = Color.White,
+                )
+            }
+        } else if (rec.mediaType == SavedMediaType.VIDEO) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.62f)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (thumbBitmap != null) {
-                    Image(
-                        bitmap = thumbBitmap!!,
-                        contentDescription = rec.fileName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else if (thumbLoaded) {
-                    Icon(
-                        painter = rememberSymbolPainter(
-                            if (isVideo) MiuixIcons.Symbol.VideoSymbol else MiuixIcons.Symbol.ImageSymbol,
-                        ),
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-
-                if (rec.mediaType == SavedMediaType.GIF) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = "GIF",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = Color.White,
-                        )
-                    }
-                } else if (rec.mediaType == SavedMediaType.VIDEO) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.62f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
+                )
             }
         }
     }

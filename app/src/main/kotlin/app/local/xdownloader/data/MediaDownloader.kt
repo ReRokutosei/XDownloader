@@ -122,7 +122,7 @@ object MediaDownloader {
 
     fun saveHistory(context: Context, list: List<DownloadRecord>) {
         val arr = JSONArray()
-        list.take(50).forEach { rec ->
+        list.take(500).forEach { rec ->
             arr.put(
                 JSONObject().apply {
                     put("id", rec.id)

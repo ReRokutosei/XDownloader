@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -77,9 +79,11 @@ import java.util.Locale
 
 @Composable
 fun MediaViewerOverlay(
-    record: DownloadRecord,
+    records: List<DownloadRecord>,
+    initialIndex: Int = 0,
     onDismiss: () -> Unit,
 ) {
+    if (records.isEmpty()) return
     BackHandler(onBack = onDismiss)
 
     val view = LocalView.current
@@ -96,27 +100,58 @@ fun MediaViewerOverlay(
         }
     }
 
-    val isVideo = record.mediaType == SavedMediaType.VIDEO || record.mediaType == SavedMediaType.GIF
-    val isGif = record.mediaType == SavedMediaType.GIF
-    var showChrome by remember(record.id) { mutableStateOf(true) }
+    val safeInitial = initialIndex.coerceIn(0, records.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { records.size })
+    var showChrome by remember { mutableStateOf(true) }
+    var currentImageZoomed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        currentImageZoomed = false
+    }
+
+    val currentRecord = records[pagerState.currentPage]
+    val subtitleText = if (records.size > 1) {
+        "${currentRecord.mediaType.label}  ${pagerState.currentPage + 1}/${records.size}"
+    } else {
+        currentRecord.mediaType.label
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        if (isVideo) {
-            FullscreenVideoPlayer(
-                record = record,
-                isGif = isGif,
-                showChrome = showChrome,
-                onToggleChrome = { showChrome = !showChrome },
-            )
-        } else {
-            FullscreenImageViewer(
-                record = record,
-                onToggleChrome = { showChrome = !showChrome },
-            )
+        HorizontalPager(
+            state = pagerState,
+            userScrollEnabled = records.size > 1 && !currentImageZoomed,
+            key = { idx -> records[idx].id },
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val rec = records[page]
+            val isVideo = rec.mediaType == SavedMediaType.VIDEO || rec.mediaType == SavedMediaType.GIF
+            val isGif = rec.mediaType == SavedMediaType.GIF
+            val isActive = pagerState.currentPage == page
+
+            if (isVideo) {
+                FullscreenVideoPlayer(
+                    record = rec,
+                    isGif = isGif,
+                    isActivePage = isActive,
+                    showChrome = showChrome,
+                    onToggleChrome = { showChrome = !showChrome },
+                )
+            } else {
+                FullscreenImageViewer(
+                    record = rec,
+                    isActivePage = isActive,
+                    onToggleChrome = { showChrome = !showChrome },
+                    onZoomChanged = { zoomed ->
+                        if (isActive) {
+                            currentImageZoomed = zoomed
+                        }
+                    },
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -147,14 +182,14 @@ fun MediaViewerOverlay(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "@${record.authorHandle}",
+                        text = "@${currentRecord.authorHandle}",
                         style = MiuixTheme.textStyles.headline2,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = record.mediaType.label,
+                        text = subtitleText,
                         style = MiuixTheme.textStyles.body2,
                         color = Color.White.copy(alpha = 0.72f),
                         maxLines = 1,
@@ -168,7 +203,9 @@ fun MediaViewerOverlay(
 @Composable
 private fun FullscreenImageViewer(
     record: DownloadRecord,
+    isActivePage: Boolean,
     onToggleChrome: () -> Unit,
+    onZoomChanged: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     var bitmap by remember(record.contentUri) { mutableStateOf<ImageBitmap?>(null) }
@@ -183,6 +220,19 @@ private fun FullscreenImageViewer(
     var scale by remember(record.contentUri) { mutableFloatStateOf(1f) }
     var offset by remember(record.contentUri) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    LaunchedEffect(isActivePage) {
+        if (!isActivePage) {
+            scale = 1f
+            offset = Offset.Zero
+        }
+    }
+
+    LaunchedEffect(scale, isActivePage) {
+        if (isActivePage) {
+            onZoomChanged(scale > 1.05f)
+        }
+    }
 
     fun clampOffset(candidate: Offset, targetScale: Float): Offset {
         if (targetScale <= 1f || containerSize.width == 0 || containerSize.height == 0) {
@@ -255,6 +305,7 @@ private fun FullscreenImageViewer(
 private fun FullscreenVideoPlayer(
     record: DownloadRecord,
     isGif: Boolean,
+    isActivePage: Boolean,
     showChrome: Boolean,
     onToggleChrome: () -> Unit,
 ) {
@@ -273,9 +324,28 @@ private fun FullscreenVideoPlayer(
     var errorText by remember(record.contentUri) { mutableStateOf<String?>(null) }
     var triedCttsFix by remember(record.contentUri) { mutableStateOf(false) }
 
-    LaunchedEffect(mediaPlayer, isPrepared, isPlaying, isScrubbing) {
+    LaunchedEffect(mediaPlayer, isPrepared, isActivePage) {
         val player = mediaPlayer ?: return@LaunchedEffect
-        if (!isPrepared || isGif) return@LaunchedEffect
+        if (!isPrepared) return@LaunchedEffect
+        if (isActivePage) {
+            runCatching {
+                player.setVolume(if (isMuted) 0f else 1f, if (isMuted) 0f else 1f)
+                player.start()
+                isPlaying = true
+            }
+        } else {
+            runCatching {
+                if (player.isPlaying) {
+                    player.pause()
+                }
+                isPlaying = false
+            }
+        }
+    }
+
+    LaunchedEffect(mediaPlayer, isPrepared, isPlaying, isScrubbing, isActivePage) {
+        val player = mediaPlayer ?: return@LaunchedEffect
+        if (!isPrepared || isGif || !isActivePage) return@LaunchedEffect
         while (isPlaying && !isScrubbing) {
             runCatching {
                 positionMs = player.currentPosition.coerceIn(0, durationMs)
@@ -353,9 +423,6 @@ private fun FullscreenVideoPlayer(
                                     durationMs = mp.duration.coerceAtLeast(0)
                                     isPrepared = true
                                     errorText = null
-                                    mp.setVolume(if (isMuted) 0f else 1f, if (isMuted) 0f else 1f)
-                                    mp.start()
-                                    isPlaying = true
                                 }
                                 setOnCompletionListener { mp ->
                                     if (!isGif) {

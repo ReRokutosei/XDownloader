@@ -501,6 +501,18 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         _uiState.update { it.copy(history = updated) }
     }
 
+    fun removeHistoryItems(recordIds: Set<String>) {
+        if (recordIds.isEmpty()) return
+        val updated = _uiState.value.history.filterNot { it.id in recordIds }
+        MediaDownloader.saveHistory(getApplication(), updated)
+        _uiState.update { it.copy(history = updated) }
+    }
+
+    fun clearAllHistory() {
+        MediaDownloader.saveHistory(getApplication(), emptyList())
+        _uiState.update { it.copy(history = emptyList()) }
+    }
+
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }
     }
