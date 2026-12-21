@@ -30,12 +30,14 @@ data class XDownloaderUiState(
     val tweetResult: TweetResult? = null,
     val selectedVariants: Map<Int, Int> = emptyMap(),
     val downloadingProgress: Map<Int, Float> = emptyMap(),
+    val isDownloadingAllMedia: Boolean = false,
     val stitchEnabled: Boolean = false,
     val stitchFormat: StitchOutputFormat = StitchOutputFormat.PNG,
     val stitchQuality: Int = 95,
     val heightAlignMode: HeightAlignMode = HeightAlignMode.MIN,
     val photoTaskProgress: Float? = null,
     val photoTaskStatus: String? = null,
+    val photoItemProgress: Map<Int, Float> = emptyMap(),
     val cookie: String = "",
     val showCookieDialog: Boolean = false,
     val showWebLogin: Boolean = false,
@@ -93,10 +95,12 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     tweetResult = null,
                     selectedVariants = emptyMap(),
                     downloadingProgress = emptyMap(),
+                    isDownloadingAllMedia = false,
                     stitchEnabled = false,
                     heightAlignMode = HeightAlignMode.MIN,
                     photoTaskProgress = null,
                     photoTaskStatus = null,
+                    photoItemProgress = emptyMap(),
                 )
             }
             runCatching {
@@ -181,6 +185,142 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     _uiState.update { state ->
                         state.copy(
                             downloadingProgress = state.downloadingProgress - item.index,
+                            toastMessage = "下载失败: ${err.message}",
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun downloadAllMedia() {
+        val state = _uiState.value
+        val tweet = state.tweetResult ?: return
+        val items = tweet.media
+        if (items.isEmpty() || state.isDownloadingAllMedia || state.downloadingProgress.isNotEmpty()) return
+        if (items.size == 1) {
+            downloadMedia(items.first())
+            return
+        }
+
+        val safeAuthor = tweet.authorHandle.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "x" }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDownloadingAllMedia = true) }
+            val newRecords = mutableListOf<DownloadRecord>()
+            var lastError: String? = null
+            for (item in items) {
+                val variantIdx = _uiState.value.selectedVariants[item.index] ?: 0
+                val variant = item.variants.getOrNull(variantIdx) ?: item.variants.firstOrNull() ?: continue
+                val tag = if (item.isGif) "gif" else "vid"
+                val fileName = "x_${safeAuthor}_${tweet.tweetId}_${tag}${item.index}.mp4"
+                _uiState.update { st ->
+                    st.copy(downloadingProgress = st.downloadingProgress + (item.index to 0.01f))
+                }
+                val res = runCatching {
+                    MediaDownloader.downloadToMediaStore(
+                        context = getApplication(),
+                        url = variant.url,
+                        fileName = fileName,
+                        onProgress = { progress ->
+                            _uiState.update { st ->
+                                st.copy(downloadingProgress = st.downloadingProgress + (item.index to progress))
+                            }
+                        },
+                    )
+                }
+                _uiState.update { st ->
+                    st.copy(downloadingProgress = st.downloadingProgress - item.index)
+                }
+                val uri = res.getOrNull()
+                if (uri != null) {
+                    val savedType = if (item.isGif) SavedMediaType.GIF else SavedMediaType.VIDEO
+                    newRecords.add(
+                        DownloadRecord(
+                            id = "${tweet.tweetId}_${item.index}_${System.currentTimeMillis()}",
+                            fileName = fileName,
+                            authorHandle = tweet.authorHandle,
+                            mediaType = savedType,
+                            mimeType = "video/mp4",
+                            contentUri = uri.toString(),
+                            timestampMs = System.currentTimeMillis(),
+                            tweetId = tweet.tweetId,
+                            authorAvatarUrl = tweet.authorAvatarUrl,
+                        )
+                    )
+                } else {
+                    lastError = res.exceptionOrNull()?.message
+                }
+            }
+
+            val mergedHistory = newRecords.reversed() + _uiState.value.history
+            if (newRecords.isNotEmpty()) {
+                MediaDownloader.saveHistory(getApplication(), mergedHistory)
+            }
+            val msg = when {
+                newRecords.size == items.size -> "已保存 ${items.size} 个媒体"
+                newRecords.isNotEmpty() -> "已保存 ${newRecords.size}/${items.size} 个媒体"
+                else -> "下载失败: ${lastError ?: "未知错误"}"
+            }
+            _uiState.update { st ->
+                st.copy(
+                    isDownloadingAllMedia = false,
+                    history = if (newRecords.isNotEmpty()) mergedHistory else st.history,
+                    toastMessage = msg,
+                )
+            }
+        }
+    }
+
+    fun downloadPhotoItem(photo: TweetPhotoItem) {
+        val state = _uiState.value
+        val tweet = state.tweetResult ?: return
+        if (state.photoTaskProgress != null || state.photoItemProgress.containsKey(photo.index)) return
+        val safeAuthor = tweet.authorHandle.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "x" }
+        val fileName = "x_${safeAuthor}_${tweet.tweetId}_img${photo.index}.${photo.extension}"
+
+        viewModelScope.launch {
+            _uiState.update { st ->
+                st.copy(photoItemProgress = st.photoItemProgress + (photo.index to 0.01f))
+            }
+            runCatching {
+                MediaDownloader.downloadImageToMediaStore(
+                    context = getApplication(),
+                    url = photo.url,
+                    fileName = fileName,
+                    mimeType = photo.mimeType,
+                    onProgress = { p ->
+                        _uiState.update { st ->
+                            st.copy(photoItemProgress = st.photoItemProgress + (photo.index to p))
+                        }
+                    },
+                )
+            }.fold(
+                onSuccess = { uri ->
+                    val record = DownloadRecord(
+                        id = "${tweet.tweetId}_img${photo.index}_${System.currentTimeMillis()}",
+                        fileName = fileName,
+                        authorHandle = tweet.authorHandle,
+                        mediaType = SavedMediaType.IMAGE,
+                        mimeType = photo.mimeType,
+                        contentUri = uri.toString(),
+                        timestampMs = System.currentTimeMillis(),
+                        tweetId = tweet.tweetId,
+                        authorAvatarUrl = tweet.authorAvatarUrl,
+                    )
+                    val newHistory = listOf(record) + _uiState.value.history
+                    MediaDownloader.saveHistory(getApplication(), newHistory)
+                    _uiState.update { st ->
+                        st.copy(
+                            photoItemProgress = st.photoItemProgress - photo.index,
+                            history = newHistory,
+                            toastMessage = "已保存 $fileName",
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { st ->
+                        st.copy(
+                            photoItemProgress = st.photoItemProgress - photo.index,
                             toastMessage = "下载失败: ${err.message}",
                         )
                     }

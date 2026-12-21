@@ -69,6 +69,44 @@ object MediaPreviewLoader {
         decodeSampledBitmap(context, uri, maxDim)?.asImageBitmap()
     }
 
+    suspend fun loadRemotePreview(
+        url: String?,
+        maxDim: Int = 480,
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val trimmed = url?.trim()?.takeIf { it.startsWith("http") } ?: return@withContext null
+        val cacheKey = "remote:$trimmed@$maxDim"
+        thumbCache.get(cacheKey)?.let { return@withContext it }
+
+        val bytes = runCatching {
+            val req = Request.Builder().url(trimmed).build()
+            XExtractor.httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body.bytes()
+            }
+        }.getOrNull() ?: return@withContext null
+        if (bytes.isEmpty()) return@withContext null
+
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+        val rawW = boundsOpts.outWidth
+        val rawH = boundsOpts.outHeight
+        if (rawW <= 0 || rawH <= 0) return@withContext null
+
+        var sampleSize = 1
+        while (rawW / sampleSize > maxDim || rawH / sampleSize > maxDim) {
+            sampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+        }.getOrNull() ?: return@withContext null
+
+        bitmap.asImageBitmap().also { thumbCache.put(cacheKey, it) }
+    }
+
     suspend fun loadAvatar(
         context: Context,
         handle: String,

@@ -25,6 +25,13 @@ data class VideoVariant(
             bitrate > 0 -> "${bitrate / 1000} kbps"
             else -> "默认画质"
         }
+
+    val shortLabel: String
+        get() = when {
+            width != null && height != null -> "${minOf(width, height)}p"
+            bitrate > 0 -> "${bitrate / 1000}k"
+            else -> "默认"
+        }
 }
 
 data class TweetMediaItem(
@@ -32,6 +39,7 @@ data class TweetMediaItem(
     val isGif: Boolean,
     val durationSec: Double?,
     val variants: List<VideoVariant>,
+    val thumbnailUrl: String? = null,
 )
 
 data class TweetPhotoItem(
@@ -41,7 +49,17 @@ data class TweetPhotoItem(
     val mimeType: String,
     val width: Int?,
     val height: Int?,
-)
+) {
+    val previewUrl: String
+        get() {
+            val parsed = url.toHttpUrlOrNull() ?: return url
+            return if (parsed.queryParameter("name") != null) {
+                parsed.newBuilder().setQueryParameter("name", "small").build().toString()
+            } else {
+                url
+            }
+        }
+}
 
 data class TweetResult(
     val tweetId: String,
@@ -355,12 +373,16 @@ object XExtractor {
                     }
                     if (variants.isNotEmpty()) {
                         val sorted = variants.distinctBy { it.url }.sortedByDescending { it.bitrate }
+                        val thumb = v.optString("thumbnail_url", "")
+                            .ifBlank { v.optString("thumbnail", "") }
+                            .takeIf { it.isNotBlank() }
                         mediaList.add(
                             TweetMediaItem(
                                 index = mediaList.size + 1,
                                 isGif = isGif,
                                 durationSec = duration,
                                 variants = sorted,
+                                thumbnailUrl = thumb,
                             )
                         )
                     }
@@ -449,12 +471,16 @@ object XExtractor {
 
             if (variants.isNotEmpty()) {
                 val sorted = variants.distinctBy { it.url }.sortedByDescending { it.bitrate }
+                val thumb = item.optString("media_url_https", "")
+                    .ifBlank { item.optString("media_url", "") }
+                    .takeIf { it.isNotBlank() }
                 mediaOut.add(
                     TweetMediaItem(
                         index = mediaOut.size + 1,
                         isGif = type == "animated_gif",
                         durationSec = durationSec,
                         variants = sorted,
+                        thumbnailUrl = thumb,
                     )
                 )
             }

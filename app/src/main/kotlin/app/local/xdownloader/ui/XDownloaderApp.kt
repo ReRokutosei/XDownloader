@@ -61,6 +61,7 @@ import app.local.xdownloader.data.ImageStitcher
 import app.local.xdownloader.data.MediaPreviewLoader
 import app.local.xdownloader.data.SavedMediaType
 import app.local.xdownloader.data.StitchOutputFormat
+import app.local.xdownloader.data.TweetMediaItem
 import app.local.xdownloader.viewmodel.XDownloaderViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -81,6 +82,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Image as ImageSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
@@ -116,6 +118,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
 
     var showInfoDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var qualityPickerItem by remember { mutableStateOf<TweetMediaItem?>(null) }
     var viewingMedia by remember { mutableStateOf<Pair<List<DownloadRecord>, Int>?>(null) }
     val historyGroups = remember(state.history) { groupHistory(state.history) }
 
@@ -281,69 +284,180 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                     }
                 }
 
-                items(
-                    items = tweet.media,
-                    key = { "media_${tweet.tweetId}_${it.index}" },
-                ) { mediaItem ->
-                    val selectedIdx = state.selectedVariants[mediaItem.index] ?: 0
-                    val progress = state.downloadingProgress[mediaItem.index]
+                if (tweet.media.isNotEmpty()) {
+                    item(key = "media_group_${tweet.tweetId}") {
+                        val mediaItems = tweet.media
+                        val allGif = mediaItems.all { it.isGif }
+                        val noneGif = mediaItems.none { it.isGif }
+                        val headerTitle = when {
+                            mediaItems.size == 1 -> if (allGif) "GIF" else "视频"
+                            allGif -> "GIF ${mediaItems.size} 个"
+                            noneGif -> "视频 ${mediaItems.size} 个"
+                            else -> "视频与 GIF ${mediaItems.size} 个"
+                        }
+                        val singleDuration = if (mediaItems.size == 1) mediaItems.first().durationSec else null
 
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            val title = buildString {
-                                append(if (mediaItem.isGif) "GIF #${mediaItem.index}" else "视频 #${mediaItem.index}")
-                                mediaItem.durationSec?.let { d ->
-                                    append(String.format(Locale.US, "  %.1fs", d))
-                                }
-                            }
-                            Text(
-                                text = title,
-                                style = MiuixTheme.textStyles.headline2,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                mediaItem.variants.forEachIndexed { idx, variant ->
-                                    val isSelected = idx == selectedIdx
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = headerTitle,
+                                        style = MiuixTheme.textStyles.headline2,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    singleDuration?.let { d ->
+                                        Text(
+                                            text = String.format(Locale.US, "%.1fs", d),
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                }
+
+                                if (mediaItems.size == 1) {
+                                    val mediaItem = mediaItems.first()
+                                    val selectedIdx = state.selectedVariants[mediaItem.index] ?: 0
+                                    val progress = state.downloadingProgress[mediaItem.index]
+
+                                    RemotePreviewTile(
+                                        url = mediaItem.thumbnailUrl,
+                                        isVideo = true,
+                                        isGif = mediaItem.isGif,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(120.dp),
+                                    )
+
+                                    if (mediaItem.variants.size > 1) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            mediaItem.variants.forEachIndexed { idx, variant ->
+                                                val isSelected = idx == selectedIdx
+                                                TextButton(
+                                                    text = variant.label,
+                                                    onClick = { viewModel.selectVariant(mediaItem.index, idx) },
+                                                    colors = if (isSelected) {
+                                                        ButtonDefaults.textButtonColorsPrimary()
+                                                    } else {
+                                                        ButtonDefaults.textButtonColors()
+                                                    },
+                                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (progress != null) {
+                                        LinearProgressIndicator(
+                                            progress = progress,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+
                                     TextButton(
-                                        text = variant.label,
-                                        onClick = { viewModel.selectVariant(mediaItem.index, idx) },
-                                        colors = if (isSelected) {
-                                            ButtonDefaults.textButtonColorsPrimary()
+                                        text = if (progress != null) {
+                                            "下载中 ${(progress * 100).toInt()}%"
+                                        } else if (mediaItem.isGif) {
+                                            "保存 GIF"
                                         } else {
-                                            ButtonDefaults.textButtonColors()
+                                            "下载视频"
                                         },
-                                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        onClick = { viewModel.downloadMedia(mediaItem) },
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        enabled = progress == null,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                } else {
+                                    val anyBusy = state.isDownloadingAllMedia || state.downloadingProgress.isNotEmpty()
+                                    LazyRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(
+                                            items = mediaItems,
+                                            key = { "media_tile_${tweet.tweetId}_${it.index}" },
+                                        ) { mediaItem ->
+                                            val selectedIdx = state.selectedVariants[mediaItem.index] ?: 0
+                                            val selectedVariant = mediaItem.variants.getOrNull(selectedIdx)
+                                                ?: mediaItem.variants.firstOrNull()
+                                            val progress = state.downloadingProgress[mediaItem.index]
+                                            val hasMultipleVariants = mediaItem.variants.size > 1
+
+                                            Column(
+                                                modifier = Modifier.width(90.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                RemotePreviewTile(
+                                                    url = mediaItem.thumbnailUrl,
+                                                    isVideo = true,
+                                                    isGif = mediaItem.isGif,
+                                                    modifier = Modifier
+                                                        .width(90.dp)
+                                                        .height(120.dp),
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    if (hasMultipleVariants && selectedVariant != null) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height(28.dp)
+                                                                .clip(RoundedCornerShape(14.dp))
+                                                                .background(MiuixTheme.colorScheme.secondaryVariant)
+                                                                .alpha(if (progress == null) 1f else 0.45f)
+                                                                .clickable(enabled = progress == null) {
+                                                                    qualityPickerItem = mediaItem
+                                                                },
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            Text(
+                                                                text = selectedVariant.shortLabel,
+                                                                style = MiuixTheme.textStyles.footnote1,
+                                                                color = MiuixTheme.colorScheme.onSecondaryVariant,
+                                                                maxLines = 1,
+                                                            )
+                                                        }
+                                                    }
+                                                    DownloadIconPill(
+                                                        progress = progress,
+                                                        enabled = progress == null && !state.isDownloadingAllMedia,
+                                                        onClick = { viewModel.downloadMedia(mediaItem) },
+                                                        modifier = if (hasMultipleVariants) {
+                                                            Modifier
+                                                                .width(34.dp)
+                                                                .height(28.dp)
+                                                        } else {
+                                                            Modifier
+                                                                .fillMaxWidth()
+                                                                .height(28.dp)
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    TextButton(
+                                        text = if (state.isDownloadingAllMedia) "下载中" else "保存全部",
+                                        onClick = { viewModel.downloadAllMedia() },
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        enabled = !anyBusy,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
                             }
-
-                            if (progress != null) {
-                                LinearProgressIndicator(
-                                    progress = progress,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-
-                            TextButton(
-                                text = if (progress != null) {
-                                    "下载中 ${(progress * 100).toInt()}%"
-                                } else if (mediaItem.isGif) {
-                                    "保存 GIF"
-                                } else {
-                                    "下载视频"
-                                },
-                                onClick = { viewModel.downloadMedia(mediaItem) },
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                enabled = progress == null,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                         }
                     }
                 }
@@ -392,6 +506,52 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                             style = MiuixTheme.textStyles.body2,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         )
+                                    }
+                                }
+
+                                if (photos.size == 1) {
+                                    RemotePreviewTile(
+                                        url = photos.first().previewUrl,
+                                        isVideo = false,
+                                        isGif = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(120.dp),
+                                    )
+                                } else {
+                                    LazyRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(
+                                            items = photos,
+                                            key = { "photo_tile_${tweet.tweetId}_${it.index}" },
+                                        ) { photo ->
+                                            val itemProgress = state.photoItemProgress[photo.index]
+                                            Column(
+                                                modifier = Modifier.width(90.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                RemotePreviewTile(
+                                                    url = photo.previewUrl,
+                                                    isVideo = false,
+                                                    isGif = false,
+                                                    modifier = Modifier
+                                                        .width(90.dp)
+                                                        .height(120.dp),
+                                                )
+                                                if (!state.stitchEnabled) {
+                                                    DownloadIconPill(
+                                                        progress = itemProgress,
+                                                        enabled = !isBusy && itemProgress == null,
+                                                        onClick = { viewModel.downloadPhotoItem(photo) },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(28.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
@@ -562,7 +722,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                         }
                                     },
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    enabled = !isBusy && stitchError == null,
+                                    enabled = !isBusy && stitchError == null && state.photoItemProgress.isEmpty(),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -640,6 +800,19 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                 viewModel.clearAllHistory()
             },
         )
+
+        qualityPickerItem?.let { item ->
+            val currentIdx = state.selectedVariants[item.index] ?: 0
+            QualityPickerDialog(
+                item = item,
+                selectedIndex = currentIdx,
+                onDismiss = { qualityPickerItem = null },
+                onSelect = { idx ->
+                    viewModel.selectVariant(item.index, idx)
+                    qualityPickerItem = null
+                },
+            )
+        }
     }
 
         viewingMedia?.let { (records, index) ->
@@ -678,6 +851,150 @@ private fun groupHistory(history: List<DownloadRecord>): List<HistoryGroup> {
             list
         }
         HistoryGroup(key = key, records = ordered)
+    }
+}
+
+@Composable
+private fun DownloadIconPill(
+    progress: Float?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MiuixTheme.colorScheme.secondaryVariant)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (progress != null) {
+            Text(
+                text = "${(progress * 100).toInt()}%",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSecondaryVariant,
+                maxLines = 1,
+            )
+        } else {
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
+                contentDescription = "下载",
+                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemotePreviewTile(
+    url: String?,
+    isVideo: Boolean,
+    isGif: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    var loaded by remember(url) { mutableStateOf(false) }
+
+    LaunchedEffect(url) {
+        loaded = false
+        bitmap = MediaPreviewLoader.loadRemotePreview(url)
+        loaded = true
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MiuixTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (loaded) {
+            Icon(
+                painter = rememberSymbolPainter(
+                    if (isVideo) MiuixIcons.Symbol.VideoSymbol else MiuixIcons.Symbol.ImageSymbol,
+                ),
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+
+        if (isGif) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "GIF",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = Color.White,
+                )
+            }
+        } else if (isVideo) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.62f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QualityPickerDialog(
+    item: TweetMediaItem,
+    selectedIndex: Int,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit,
+) {
+    OverlayDialog(
+        show = true,
+        title = "选择画质",
+        summary = if (item.isGif) "GIF #${item.index}" else "视频 #${item.index}",
+        onDismissRequest = onDismiss,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item.variants.forEachIndexed { idx, variant ->
+                TextButton(
+                    text = variant.label,
+                    onClick = { onSelect(idx) },
+                    colors = if (idx == selectedIndex) {
+                        ButtonDefaults.textButtonColorsPrimary()
+                    } else {
+                        ButtonDefaults.textButtonColors()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            TextButton(
+                text = "取消",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -723,7 +1040,7 @@ private fun QualityStepButton(
         modifier = Modifier
             .size(SliderDefaults.MinHeight)
             .clip(CircleShape)
-            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .background(MiuixTheme.colorScheme.secondaryVariant)
             .alpha(if (enabled) 1f else 0.38f)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -731,7 +1048,7 @@ private fun QualityStepButton(
         Icon(
             painter = rememberSymbolPainter(symbol),
             contentDescription = contentDescription,
-            tint = MiuixTheme.colorScheme.onSecondaryContainer,
+            tint = MiuixTheme.colorScheme.onSecondaryVariant,
             modifier = Modifier.size(16.dp),
         )
     }
@@ -775,7 +1092,7 @@ private fun HistoryCard(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(MiuixTheme.colorScheme.secondaryContainer)
+                        .background(MiuixTheme.colorScheme.secondaryVariant)
                         .clickable(onClick = onOpenTweet),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -791,7 +1108,7 @@ private fun HistoryCard(
                         Text(
                             text = initial,
                             style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSecondaryContainer,
+                            color = MiuixTheme.colorScheme.onSecondaryVariant,
                         )
                     }
                 }
