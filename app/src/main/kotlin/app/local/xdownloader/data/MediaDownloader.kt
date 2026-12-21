@@ -171,6 +171,12 @@ object MediaDownloader {
                 }
             }
 
+            runCatching {
+                resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                    Mp4CttsFixer.fixInPlace(pfd)
+                }
+            }
+
             val done = ContentValues().apply {
                 put(MediaStore.Video.Media.IS_PENDING, 0)
             }
