@@ -27,7 +27,9 @@
 
 ## 界面预览
 
-_待补充。_
+<div align="center">
+  <img src="images/preview.webp" alt="XDownloader 界面" width="32%">
+</div>
 
 ## 系统要求
 

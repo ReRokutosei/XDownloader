@@ -27,7 +27,9 @@ Lightweight Android X (Twitter) video, GIF, and image downloader with zero Pytho
 
 ## Screenshots
 
-_Coming soon._
+<div align="center">
+  <img src="images/preview.webp" alt="XDownloader UI" width="32%">
+</div>
 
 ## Requirements
 
