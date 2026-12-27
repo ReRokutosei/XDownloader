@@ -839,9 +839,9 @@ private fun FullscreenVideoPlayer(
 
     DisposableEffect(record.contentUri) {
         onDispose {
-            runCatching {
-                mediaPlayer?.stop()
-                mediaPlayer?.release()
+            mediaPlayer?.let { mp ->
+                runCatching { mp.stop() }
+                runCatching { mp.release() }
             }
             runCatching { activeSurface?.release() }
             mediaPlayer = null
@@ -947,9 +947,9 @@ private fun FullscreenVideoPlayer(
                         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
 
                         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                            runCatching {
-                                mediaPlayer?.stop()
-                                mediaPlayer?.release()
+                            mediaPlayer?.let { mp ->
+                                runCatching { mp.stop() }
+                                runCatching { mp.release() }
                             }
                             runCatching { activeSurface?.release() }
                             mediaPlayer = null

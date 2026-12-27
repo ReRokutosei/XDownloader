@@ -199,7 +199,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                 IconButton(
                                     onClick = {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                        val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
                                         if (clip.isNotBlank()) {
                                             viewModel.handleIncomingText(clip)
                                         } else {

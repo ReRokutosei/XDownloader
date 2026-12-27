@@ -6,11 +6,18 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 enum class SavedMediaType(val label: String, val defaultMimeType: String) {
     VIDEO("视频", "video/mp4"),
@@ -165,7 +172,7 @@ object MediaDownloader {
 
         try {
             val req = Request.Builder().url(url).build()
-            XExtractor.httpClient.newCall(req).execute().use { resp ->
+            executeCancellable(req) { resp, job ->
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("下载失败 HTTP ${resp.code}")
                 }
@@ -176,18 +183,7 @@ object MediaDownloader {
 
                 out.use { outputStream ->
                     body.byteStream().use { inputStream ->
-                        val buffer = ByteArray(16 * 1024)
-                        var copied = 0L
-                        while (true) {
-                            val read = inputStream.read(buffer)
-                            if (read == -1) break
-                            outputStream.write(buffer, 0, read)
-                            copied += read
-                            if (totalBytes > 0) {
-                                onProgress((copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
-                            }
-                        }
-                        outputStream.flush()
+                        copyStreamCancellable(inputStream, outputStream, totalBytes, job, onProgress)
                     }
                 }
             }
@@ -233,7 +229,7 @@ object MediaDownloader {
 
         try {
             val req = Request.Builder().url(url).build()
-            XExtractor.httpClient.newCall(req).execute().use { resp ->
+            executeCancellable(req) { resp, job ->
                 if (!resp.isSuccessful) {
                     throw IllegalStateException("下载失败 HTTP ${resp.code}")
                 }
@@ -244,18 +240,7 @@ object MediaDownloader {
 
                 out.use { outputStream ->
                     body.byteStream().use { inputStream ->
-                        val buffer = ByteArray(16 * 1024)
-                        var copied = 0L
-                        while (true) {
-                            val read = inputStream.read(buffer)
-                            if (read == -1) break
-                            outputStream.write(buffer, 0, read)
-                            copied += read
-                            if (totalBytes > 0) {
-                                onProgress((copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
-                            }
-                        }
-                        outputStream.flush()
+                        copyStreamCancellable(inputStream, outputStream, totalBytes, job, onProgress)
                     }
                 }
             }
@@ -277,30 +262,72 @@ object MediaDownloader {
         targetFile: File,
         onProgress: (Float) -> Unit = {},
     ): File = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url(url).build()
-        XExtractor.httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                throw IllegalStateException("下载失败 HTTP ${resp.code}")
-            }
-            val body = resp.body
-            val totalBytes = body.contentLength()
-            targetFile.outputStream().use { outputStream ->
-                body.byteStream().use { inputStream ->
-                    val buffer = ByteArray(16 * 1024)
-                    var copied = 0L
-                    while (true) {
-                        val read = inputStream.read(buffer)
-                        if (read == -1) break
-                        outputStream.write(buffer, 0, read)
-                        copied += read
-                        if (totalBytes > 0) {
-                            onProgress((copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
-                        }
+        try {
+            val req = Request.Builder().url(url).build()
+            executeCancellable(req) { resp, job ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("下载失败 HTTP ${resp.code}")
+                }
+                val body = resp.body
+                val totalBytes = body.contentLength()
+                targetFile.outputStream().use { outputStream ->
+                    body.byteStream().use { inputStream ->
+                        copyStreamCancellable(inputStream, outputStream, totalBytes, job, onProgress)
                     }
-                    outputStream.flush()
                 }
             }
+            targetFile
+        } catch (e: Throwable) {
+            runCatching { targetFile.delete() }
+            throw e
         }
-        targetFile
+    }
+
+    private suspend fun <T> executeCancellable(
+        request: Request,
+        block: (Response, Job?) -> T,
+    ): T {
+        val call = XExtractor.httpClient.newCall(request)
+        val job = currentCoroutineContext()[Job]
+        val handle = job?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                call.cancel()
+            }
+        }
+        return try {
+            job?.ensureActive()
+            call.execute().use { resp ->
+                job?.ensureActive()
+                block(resp, job)
+            }
+        } catch (e: IOException) {
+            job?.ensureActive()
+            throw e
+        } finally {
+            handle?.dispose()
+        }
+    }
+
+    private fun copyStreamCancellable(
+        inputStream: InputStream,
+        outputStream: OutputStream,
+        totalBytes: Long,
+        job: Job?,
+        onProgress: (Float) -> Unit,
+    ) {
+        val buffer = ByteArray(16 * 1024)
+        var copied = 0L
+        while (true) {
+            job?.ensureActive()
+            val read = inputStream.read(buffer)
+            if (read == -1) break
+            job?.ensureActive()
+            outputStream.write(buffer, 0, read)
+            copied += read
+            if (totalBytes > 0) {
+                onProgress((copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+            }
+        }
+        outputStream.flush()
     }
 }

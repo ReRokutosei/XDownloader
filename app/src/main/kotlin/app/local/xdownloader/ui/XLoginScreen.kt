@@ -23,12 +23,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.local.xdownloader.data.XExtractor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -47,13 +50,14 @@ private const val MOBILE_CHROME_UA =
 
 private fun readAuthCookie(): String? {
     val cm = CookieManager.getInstance()
-    cm.flush()
-    val raw = buildString {
-        cm.getCookie("https://x.com")?.let { append(it).append("; ") }
-        cm.getCookie("https://twitter.com")?.let { append(it) }
-    }
-    val authToken = XExtractor.extractCookieValue(raw, "auth_token") ?: return null
-    val ct0 = XExtractor.extractCookieValue(raw, "ct0") ?: return null
+    val xCookie = cm.getCookie("https://x.com").orEmpty()
+    val twitterCookie by lazy { cm.getCookie("https://twitter.com").orEmpty() }
+    val authToken = XExtractor.extractCookieValue(xCookie, "auth_token")
+        ?: XExtractor.extractCookieValue(twitterCookie, "auth_token")
+        ?: return null
+    val ct0 = XExtractor.extractCookieValue(xCookie, "ct0")
+        ?: XExtractor.extractCookieValue(twitterCookie, "ct0")
+        ?: return null
     return "auth_token=$authToken; ct0=$ct0"
 }
 
@@ -64,6 +68,7 @@ fun XLoginScreen(
     onCookieCaptured: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var loadProgress by remember { mutableFloatStateOf(0f) }
     var captured by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -90,6 +95,11 @@ fun XLoginScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            val cm = CookieManager.getInstance()
+            Thread({ runCatching { cm.flush() } }, "x-cookie-flush").apply {
+                isDaemon = true
+                start()
+            }
             webViewRef?.stopLoading()
             webViewRef?.destroy()
             webViewRef = null
@@ -113,7 +123,12 @@ fun XLoginScreen(
                 actions = {
                     TextButton(
                         text = "读取",
-                        onClick = { tryCapture(showNotReadyToast = true) },
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { CookieManager.getInstance().flush() }
+                            }
+                            tryCapture(showNotReadyToast = true)
+                        },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.padding(end = 8.dp),

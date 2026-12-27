@@ -12,10 +12,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 import kotlin.math.max
 
 object MediaPreviewLoader {
+
+    private const val MAX_REMOTE_IMAGE_BYTES = 10L * 1024 * 1024
 
     private val thumbCache = object : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap): Int =
@@ -77,13 +81,7 @@ object MediaPreviewLoader {
         val cacheKey = "remote:$trimmed@$maxDim"
         thumbCache.get(cacheKey)?.let { return@withContext it }
 
-        val bytes = runCatching {
-            val req = Request.Builder().url(trimmed).build()
-            XExtractor.httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                resp.body.bytes()
-            }
-        }.getOrNull() ?: return@withContext null
+        val bytes = readBoundedBytes(trimmed) ?: return@withContext null
         if (bytes.isEmpty()) return@withContext null
 
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -124,29 +122,56 @@ object MediaPreviewLoader {
         }
 
         val url = avatarUrl?.trim()?.takeIf { it.startsWith("http") } ?: return@withContext null
-        val bytes = runCatching {
-            val req = Request.Builder().url(url).build()
-            XExtractor.httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                resp.body.bytes()
-            }
-        }.getOrNull() ?: return@withContext null
+        val bytes = readBoundedBytes(url) ?: return@withContext null
 
         if (bytes.isEmpty()) return@withContext null
         val decoded = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
             ?: return@withContext null
 
+        val tmp = File(file.parentFile, "${file.name}.${UUID.randomUUID()}.tmp")
         runCatching {
-            val tmp = File(file.parentFile, "${file.name}.tmp")
             tmp.writeBytes(bytes)
             if (!tmp.renameTo(file)) {
                 file.writeBytes(bytes)
-                tmp.delete()
             }
+        }
+        runCatching {
+            if (tmp.exists()) tmp.delete()
         }
 
         decoded.asImageBitmap().also { avatarCache.put(key, it) }
     }
+
+    private fun readBoundedBytes(
+        url: String,
+        maxBytes: Long = MAX_REMOTE_IMAGE_BYTES,
+    ): ByteArray? = runCatching {
+        val req = Request.Builder().url(url).build()
+        XExtractor.httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val body = resp.body
+            val contentLength = body.contentLength()
+            if (contentLength > maxBytes) return@use null
+            val initialCap = if (contentLength in 1..maxBytes) contentLength.toInt() else 16 * 1024
+            val out = ByteArrayOutputStream(initialCap)
+            val buf = ByteArray(8 * 1024)
+            var total = 0L
+            var exceeded = false
+            body.byteStream().use { input ->
+                while (true) {
+                    val read = input.read(buf)
+                    if (read == -1) break
+                    total += read
+                    if (total > maxBytes) {
+                        exceeded = true
+                        break
+                    }
+                    out.write(buf, 0, read)
+                }
+            }
+            if (exceeded) null else out.toByteArray()
+        }
+    }.getOrNull()
 
     private suspend fun loadVideoFrameFallback(context: Context, uri: Uri): Bitmap? {
         val direct = extractVideoFrame { r -> r.setDataSource(context, uri) }

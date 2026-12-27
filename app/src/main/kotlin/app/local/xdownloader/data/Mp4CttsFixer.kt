@@ -138,7 +138,7 @@ object Mp4CttsFixer {
                 }
             }
 
-            if (boxSize < headerSize || pos + boxSize > end) break
+            if (boxSize < headerSize || boxSize > end - pos) break
             val contentStart = pos + headerSize
             val contentEnd = pos + boxSize
 
