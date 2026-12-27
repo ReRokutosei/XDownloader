@@ -7,7 +7,7 @@ Lightweight personal Android X (Twitter) video, GIF & image downloader built wit
 - **SDK & ABI**: `minSdk = 33`, `targetSdk = 37`, `compileSdk = 37.2`, `abiFilters = ["arm64-v8a"]`
 - **Launch Mode**: `MainActivity` uses `singleTask` so `ACTION_SEND` share intents and launcher opens share one task/ViewModel
 - **Permissions**: `INTERNET` only (writes directly to `Movies/XDownloader` via `MediaStore.Video.Media` and `Pictures/XDownloader` via `MediaStore.Images.Media`, no storage permission needed)
-- **UI**: Miuix (`includeBuild("../miuix")` in `settings.gradle.kts`, hardcoded `ColorSchemeMode.MonetSystem` + `keyColor = Color.Black` + `ThemePaletteStyle.Monochrome` following system dark mode, Edge-to-Edge)
+- **UI**: Miuix (`top.yukonga.miuix.kmp:*:0.9.5-rc06` from Maven Central, hardcoded `ColorSchemeMode.MonetSystem` + `keyColor = Color.Black` + `ThemePaletteStyle.Monochrome` following system dark mode, Edge-to-Edge)
 
 ## Directory Layout
 ```text
@@ -34,16 +34,24 @@ app/src/main/kotlin/app/local/xdownloader/
 
 ## Build & Verification
 ```bash
-./gradlew :app:assembleStandardRelease :app:assembleSpecialRelease
-# Outputs:
-#   app/build/outputs/apk/standard/release/app-standard-release.apk
-#   app/build/outputs/apk/special/release/app-special-release.apk
+# Public CI / open-source build (standard edition only)
+./gradlew :app:assembleStandardDebug
+./gradlew :app:assembleStandardRelease
+
+# Local-only special edition (never built in CI)
+./gradlew :app:assembleSpecialRelease
 ```
 
+Release builds enable R8 code and resource shrinking with `-dontobfuscate`, reading optional signing config from gitignored `store.properties` (v2/v3 signing). CI workflows (`.github/workflows/verify.yml` and `release.yml`, JDK 25) build **only** the `standard` flavor.
+
+## Licensing & Icons
+- Source code: Apache License 2.0 (`LICENSE`, `NOTICE`)
+- App icon (`paw-print_16862741`): excluded from Apache-2.0; Magnific Free License (`ASSETS_LICENSE.md`). Attribution stays clickable in the Info dialog without displaying raw URLs.
+
 ## Conventions
-- Keep `minSdk = 33` / `targetSdk = 37`, `arm64-v8a` ABI filter, and Java 25 Gradle toolchain (`compileOptions` Java 21) aligned with `../miuix`.
+- Keep `minSdk = 33` / `targetSdk = 37`, `arm64-v8a` ABI filter, and Java 25 Gradle toolchain (`compileOptions` Java 21).
 - Use `secondaryVariant` / `onSecondaryVariant` (not `secondaryContainer` / `onSecondaryContainer`) for interactive custom pills and icons.
 - Keep `MAX_HISTORY = 500` consistent across `MediaDownloader` and `XDownloaderViewModel`; serialize history off the main thread.
-- Flavors live under `dimension = "edition"`: `standard` (empty `INFO_NOTE`) and `special` (`INFO_NOTE = "This build is just for my friend"`).
-- Never log or commit user X cookies (`auth_token`, `ct0`).
+- Flavors live under `dimension = "edition"`: `standard` (empty `INFO_NOTE`, public CI default) and `special` (`INFO_NOTE = "This build is just for my friend"`, local-only).
+- Never log or commit user X cookies (`auth_token`, `ct0`), `release.jks`, `store.properties`, or `keystore.properties`.
 - If X rotates the GraphQL `TweetResultByRestId` query hash, sync `GRAPHQL_ENDPOINT` and `features` in `XExtractor.kt` from `../yt-dlp/yt_dlp/extractor/twitter.py`.

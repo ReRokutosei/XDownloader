@@ -34,7 +34,7 @@ XDownloader 是面向 Android 的轻量 X 媒体下载应用，采用 Kotlin、J
 | 主题方案 | 黑白灰 Monochrome，自动跟随系统深浅色 |
 | 构建 JDK 工具链 | Java 25 |
 | 字节码兼容级别 | Java 21 |
-| 界面库 | 同级目录 `../miuix` |
+| 界面库 | Maven Central `top.yukonga.miuix.kmp:*:0.9.5-rc06` |
 | 申请权限 | 仅 `INTERNET` |
 | 备份策略 | `android:allowBackup="false"` |
 
@@ -72,20 +72,27 @@ app/src/main/kotlin/app/local/xdownloader/
 
 ## 构建
 
-构建前需保证仓库同级目录存在 `../miuix`，该项目通过 `settings.gradle.kts` 中的 `includeBuild` 引入。
+依赖均从 Maven Central 解析，无需额外的同级 `../miuix` 仓库。
 
-工程通过 `productFlavors` 区分 `standard` 与 `special` 两个版本，区别仅在于关于弹窗中是否显示专属提示文字。
+开源 CI（`.github/workflows/`，JDK 25）仅构建并发布 `standard`（普通版）；`special` 仅为本地自留版本，不参与 CI 构建。
 
 ```bash
-./gradlew :app:assembleStandardRelease :app:assembleSpecialRelease
+# 标准版（CI 默认）
+./gradlew :app:assembleStandardDebug
+./gradlew :app:assembleStandardRelease
 ```
 
-输出产物路径如下：
+Release 构建启用 R8 代码与资源压缩并保留 `-dontobfuscate`；本地签名配置读取被忽略的 `store.properties`，tag 推送时由 GitHub Actions Secrets 完成签名发布。
 
-- 标准版：`app/build/outputs/apk/standard/release/app-standard-release.apk`
-- 特别版：`app/build/outputs/apk/special/release/app-special-release.apk`
+## 许可证与致谢
 
-两个版本共用相同的 `applicationId`，开启代码混淆与资源压缩，当前默认使用 `debug` 签名配置，支持直接覆盖安装。
+- 源代码：**Apache License 2.0**（见 [LICENSE](../LICENSE) 与 [NOTICE](../NOTICE)）。
+- 协议解析参考：`XExtractor.kt` 中的 GraphQL query ID 与 Syndication token 计算参考自 [yt-dlp](https://github.com/yt-dlp/yt-dlp)（Unlicense / Public Domain），应用本身不包含 Python 或 yt-dlp 运行时。
+- 应用图标（`paw-print_16862741`，**Designed by Magnific**）：**不包含**在 Apache-2.0 许可证范围内，遵守 Magnific Free License，详见 [ASSETS_LICENSE.md](../ASSETS_LICENSE.md)。
+
+## 界面预览
+
+_待补充。_
 
 ## 维护说明
 
