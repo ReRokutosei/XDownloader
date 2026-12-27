@@ -12,4 +12,6 @@ captures/
 *.aab
 *.keystore
 *.jks
+store.properties
+keystore.properties
 .kotlin/

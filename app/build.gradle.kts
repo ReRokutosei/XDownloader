@@ -1,6 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+val storePropsFile = rootProject.file("store.properties")
+val storeProps = Properties().apply {
+    if (storePropsFile.isFile) {
+        storePropsFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -35,6 +44,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (storePropsFile.isFile) {
+            create("release") {
+                storeFile = rootProject.file(storeProps.getProperty("storeFile"))
+                storePassword = storeProps.getProperty("storePassword")
+                keyAlias = storeProps.getProperty("keyAlias")
+                keyPassword = storeProps.getProperty("keyPassword")
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -43,7 +66,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             isMinifyEnabled = false

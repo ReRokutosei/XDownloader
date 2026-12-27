@@ -1,0 +1,14 @@
+XDownloader
+Copyright 2026 ReRokutosei
+
+This project includes pure-Kotlin extraction logic whose GraphQL query ID,
+feature flags, and Syndication token calculation reference yt-dlp's Twitter
+extractor:
+  https://github.com/yt-dlp/yt-dlp (Unlicense / Public Domain)
+
+Key open-source dependencies:
+- Miuix (https://github.com/compose-miuix-ui/miuix) — Apache License 2.0
+- OkHttp (https://github.com/square/okhttp) — Apache License 2.0
+- AndroidX / Jetpack Compose — Apache License 2.0
+
+App icon assets are excluded from the Apache-2.0 License; see ASSETS_LICENSE.md.
