@@ -1,7 +1,7 @@
 # XDownloader (`app.local.xdownloader`) — AI Agent Guide
 
 ## Overview
-Lightweight personal Android X (Twitter) video, GIF & image downloader built with Kotlin + Jetpack Compose + OkHttp + local Miuix (`../miuix`). Zero Python/yt-dlp runtime bloat. Supports optional horizontal 0-gap stitching (`PNG` / `JPG` / `WebP`) for multi-image gallery posts.
+Lightweight personal Android X (Twitter) video, GIF & image downloader built with Kotlin + Jetpack Compose + OkHttp + Maven Central Miuix (`top.yukonga.miuix.kmp:*`, `0.9.5-rc06`). Zero Python/yt-dlp runtime bloat. Supports optional horizontal 0-gap stitching (`PNG` / `JPG` / `WebP`) for multi-image gallery posts.
 
 - **Package / Application ID**: `app.local.xdownloader`
 - **SDK & ABI**: `minSdk = 33`, `targetSdk = 37`, `compileSdk = 37.2`, `abiFilters = ["arm64-v8a"]`

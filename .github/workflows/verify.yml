@@ -31,5 +31,5 @@ jobs:
           distribution: 'zulu'
           cache: gradle
 
-      - name: Build standard debug APK
-        run: bash ./gradlew :app:assembleStandardDebug
+      - name: Build standard debug and unsigned release APKs
+        run: bash ./gradlew :app:assembleStandardDebug :app:assembleStandardRelease
