@@ -58,7 +58,6 @@ data class StitchPlan(
     val totalWidth: Long,
     val totalHeight: Long,
     val hasHeightMismatch: Boolean,
-    val targetHeight: Int,
     val scaledDims: List<ImageDim>,
     val estimatedBytes: Long,
 )
@@ -99,7 +98,6 @@ object ImageStitcher {
             totalWidth = totalW,
             totalHeight = totalH,
             hasHeightMismatch = hasMismatch,
-            targetHeight = targetH,
             scaledDims = scaled,
             estimatedBytes = estBytes,
         )

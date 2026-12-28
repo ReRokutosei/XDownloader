@@ -1,5 +1,6 @@
 package app.local.xdownloader.data
 
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -158,56 +159,23 @@ object MediaDownloader {
         url: String,
         fileName: String,
         onProgress: (Float) -> Unit,
-    ): Uri = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/XDownloader")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-
-        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("无法创建 MediaStore 视频条目")
-
-        try {
-            val req = Request.Builder().url(url).build()
-            executeCancellable(req) { resp, job ->
-                if (!resp.isSuccessful) {
-                    throw IllegalStateException("下载失败 HTTP ${resp.code}")
-                }
-                val body = resp.body
-                val totalBytes = body.contentLength()
-                val out = resolver.openOutputStream(uri)
-                    ?: throw IllegalStateException("无法打开输出流")
-
-                out.use { outputStream ->
-                    body.byteStream().use { inputStream ->
-                        copyStreamCancellable(inputStream, outputStream, totalBytes, job, onProgress)
-                    }
-                }
-            }
-
+    ): Uri = downloadToPendingMediaStore(
+        context = context,
+        collectionUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+        url = url,
+        fileName = fileName,
+        mimeType = "video/mp4",
+        relativePath = "${Environment.DIRECTORY_MOVIES}/XDownloader",
+        insertErrorMessage = "无法创建 MediaStore 视频条目",
+        onProgress = onProgress,
+        postWrite = { resolver, uri ->
             runCatching {
                 resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
                     Mp4CttsFixer.fixInPlace(pfd)
                 }
             }
-
-            val done = ContentValues().apply {
-                put(MediaStore.Video.Media.IS_PENDING, 0)
-            }
-            resolver.update(uri, done, null, null)
-            onProgress(1f)
-            uri
-        } catch (e: Exception) {
-            try {
-                resolver.delete(uri, null, null)
-            } catch (_: Exception) {
-            }
-            throw e
-        }
-    }
+        },
+    )
 
     suspend fun downloadImageToMediaStore(
         context: Context,
@@ -215,17 +183,38 @@ object MediaDownloader {
         fileName: String,
         mimeType: String,
         onProgress: (Float) -> Unit = {},
+    ): Uri = downloadToPendingMediaStore(
+        context = context,
+        collectionUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        url = url,
+        fileName = fileName,
+        mimeType = mimeType,
+        relativePath = "${Environment.DIRECTORY_PICTURES}/XDownloader",
+        insertErrorMessage = "无法创建 MediaStore 图片条目",
+        onProgress = onProgress,
+    )
+
+    private suspend fun downloadToPendingMediaStore(
+        context: Context,
+        collectionUri: Uri,
+        url: String,
+        fileName: String,
+        mimeType: String,
+        relativePath: String,
+        insertErrorMessage: String,
+        onProgress: (Float) -> Unit,
+        postWrite: ((ContentResolver, Uri) -> Unit)? = null,
     ): Uri = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/XDownloader")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
 
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("无法创建 MediaStore 图片条目")
+        val uri = resolver.insert(collectionUri, values)
+            ?: throw IllegalStateException(insertErrorMessage)
 
         try {
             val req = Request.Builder().url(url).build()
@@ -245,13 +234,15 @@ object MediaDownloader {
                 }
             }
 
+            postWrite?.invoke(resolver, uri)
+
             val done = ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
             resolver.update(uri, done, null, null)
             onProgress(1f)
             uri
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }

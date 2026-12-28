@@ -713,13 +713,6 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun removeHistory(recordId: String) {
-        _uiState.update { state ->
-            state.copy(history = state.history.filterNot { it.id == recordId })
-        }
-        persistHistory()
-    }
-
     fun removeHistoryItems(recordIds: Set<String>) {
         if (recordIds.isEmpty()) return
         _uiState.update { state ->
