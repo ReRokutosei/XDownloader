@@ -2,7 +2,7 @@
 
 # XDownloader
 
-轻量级 Android X 视频、GIF 和图片下载应用，无需 Python 或 yt-dlp 运行时。
+轻量级 Android X/Twitter 视频、GIF 和图片下载应用，无需 Python 或 yt-dlp 运行时。
 
 <p>
   <img alt="Release" src="https://img.shields.io/github/v/release/ReRokutosei/XDownloader?style=for-the-badge" />
@@ -19,10 +19,9 @@
 
 - **纯 Kotlin 三级提取**：支持常见 X 链接、第三方镜像链接、`t.co` 短链和纯数字推文 ID，在 GraphQL、Syndication 和 FxTwitter 之间自动回退。
 - **系统分享直达**：支持从系统分享菜单直接唤起并解析推文。
-- **视频、GIF 保存**：支持多档清晰度选择、下载前预览、单条或批量保存，并在落盘时自动修复异常的 MP4 帧时间偏移，保证系统播放器和相册索引正常。
-- **多图横向无缝拼接**：支持导出 PNG、JPEG 和 WebP，可调节压缩质量、选择最小或最大高度对齐，并在合成前校验尺寸上限和可用内存。
-- **内置全屏查看器**：支持左右滑动切换和双指缩放，超宽拼接图自动启用分片解码；GIF 静音循环，视频带进度条和音量开关。
-- **可选内置 WebView 登录**：用于读取需要登录态的帖子，登录凭证仅保存在本机应用私有目录，不会上传至第三方。
+- **视频、GIF 保存**：支持多档清晰度选择、下载前预览、单条或批量保存。
+- **多图横向无缝拼接**：支持导出 PNG、JPEG 和 WebP，可调节压缩质量、选择最小或最大高度对齐。
+- **可选内置 WebView 登录**：用于读取需要登录态的帖子，登录凭证仅保存在本机应用私有目录。
 - **聚合下载记录**：本地最多保留 500 条历史，同一推文的多条媒体自动聚合成横向卡片。
 
 ## 界面预览
@@ -38,7 +37,7 @@
 
 ## 从源码构建
 
-构建需要 JDK 25、Android SDK 37.2、Gradle Wrapper，Miuix 依赖从 Maven Central 解析。开源 CI 仅构建并发布 `standard` 普通版。
+构建需要 JDK 25、Android SDK 37.2、Gradle Wrapper。
 
 ```bash
 ./gradlew :app:assembleStandardDebug
@@ -49,7 +48,7 @@ Release 构建启用 R8 代码和资源压缩并保留 `-dontobfuscate`，本地
 
 ## 免责声明
 
-本工具仅用于个人归档你有权访问和保存的媒体内容，请遵守原作者版权和平台服务条款。登录凭证仅保存于本机私有存储，不会被收集或上传。
+本工具仅用于个人归档你有权访问和保存的媒体内容，请遵守原作者版权和平台服务条款。登录凭证仅保存于本机私有存储。
 
 ## 许可证和版权声明
 

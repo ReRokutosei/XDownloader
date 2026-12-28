@@ -2,7 +2,7 @@
 
 # XDownloader
 
-Lightweight Android X (Twitter) video, GIF, and image downloader with zero Python or yt-dlp runtime bloat.
+Lightweight Android X/Twitter video, GIF, and image downloader with no Python or yt-dlp runtime.
 
 <p>
   <img alt="Release" src="https://img.shields.io/github/v/release/ReRokutosei/XDownloader?style=for-the-badge" />
@@ -17,15 +17,14 @@ Lightweight Android X (Twitter) video, GIF, and image downloader with zero Pytho
 
 ## Features
 
-- **Pure Kotlin 3-Tier Extraction**: Supports `x.com`, `twitter.com`, `fxtwitter.com`, `vxtwitter.com`, `fixupx.com`, `fixvx.com`, `t.co` redirects, and numeric tweet IDs. Falls back automatically across GraphQL, Syndication, and FxTwitter.
-- **Share Sheet Integration**: `ACTION_SEND` receiver (`singleTask`) lets you parse links directly from the system share menu.
-- **Video & GIF Saving**: Multi-bitrate selection, pre-download thumbnails, single or batch download, and automatic MP4 `ctts` flag repair for smooth playback and gallery indexing.
-- **Multi-Image Stitching**: Optional zero-gap horizontal stitching (`PNG`, `JPG`, `WebP`) with quality fine-tuning, min/max height alignment, and dimension/memory validation.
-- **Built-In Fullscreen Viewer**: `HorizontalPager` with pinch-to-zoom, `BitmapRegionDecoder` tiling for ultra-wide stitched images, looping muted GIFs, and video playback controls.
-- **Optional WebView Login**: Captures `auth_token` and `ct0` strictly into local private `SharedPreferences` for accessing restricted posts (never uploaded anywhere).
+- **Pure Kotlin 3-Tier Extraction**: Handles X links, mirror domains, `t.co` short links, and numeric tweet IDs with automatic fallback across GraphQL, Syndication, and FxTwitter.
+- **Share Sheet Integration**: Parse links directly from the Android share menu.
+- **Video and GIF Saving**: Multi-bitrate selection, pre-download preview, and single or batch downloads.
+- **Seamless Horizontal Image Stitching**: Exports PNG, JPEG, and WebP with adjustable quality and min or max height alignment.
+- **Optional WebView Login**: Access restricted posts while keeping login credentials inside local app-private storage.
 - **Grouped Download History**: Keeps up to 500 entries locally, grouping multi-media posts into swipeable cards.
 
-## Screenshots
+## UI Preview
 
 <div align="center">
   <img src="images/preview.webp" alt="XDownloader UI" width="32%">
@@ -33,27 +32,26 @@ Lightweight Android X (Twitter) video, GIF, and image downloader with zero Pytho
 
 ## Requirements
 
-- Android 13+ (`minSdk = 33`, `targetSdk = 37`, `arm64-v8a`)
-- `INTERNET` permission only (writes directly to `Movies/XDownloader` and `Pictures/XDownloader` via `MediaStore`; no storage permission required)
+- Android 13+, ARM64 only.
+- Requires network access only. Files are written directly to `Movies/XDownloader` and `Pictures/XDownloader` through MediaStore without storage permissions.
 
-## Build
+## Building from Source
 
-Requires Android SDK 37.2 and JDK 25. Dependencies resolve from Maven Central (`top.yukonga.miuix.kmp:*:0.9.5-rc06`).
+Building requires JDK 25, Android SDK 37.2, and Gradle Wrapper.
 
 ```bash
-# Public open-source edition (CI default)
 ./gradlew :app:assembleStandardDebug
 ./gradlew :app:assembleStandardRelease
 ```
 
-Release builds enable R8 code and resource shrinking with `-dontobfuscate`. Signing reads optional credentials from a gitignored `store.properties` file (or via GitHub Actions Secrets on tag pushes).
+Release builds enable R8 code and resource shrinking with `-dontobfuscate`, reading optional signing credentials from a gitignored `store.properties`.
 
 ## Disclaimer
 
-This tool is provided for personal archival of content you are authorized to access and save. Please respect creators' copyrights and platform terms of service. Credentials captured via WebView login remain strictly local on your device and are never transmitted to any third party.
+This tool is intended for personal archival of media you are authorized to access and save. Respect creators' copyrights and platform terms of service. Login credentials remain in local app-private storage.
 
-## License
+## License and Attributions
 
-- Source code: [Apache License 2.0](../LICENSE) (see also [NOTICE](../NOTICE)).
-- Protocol extraction references [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`twitter.py`, Unlicense / Public Domain); no Python or yt-dlp runtime is bundled.
-- App icon (`paw-print_16862741`, Designed by Magnific): **excluded** from the Apache-2.0 License; see [ASSETS_LICENSE.md](../ASSETS_LICENSE.md).
+- **Source Code**: Licensed under [Apache License 2.0](../LICENSE). See [NOTICE](../NOTICE).
+- **Protocol Reference**: GraphQL and Syndication extraction logic references [yt-dlp](https://github.com/yt-dlp/yt-dlp); no Python or yt-dlp runtime is bundled.
+- **Application Icon**: `paw-print_16862741`, designed by Magnific, excluded from the Apache 2.0 license. See [ASSETS_LICENSE.md](../ASSETS_LICENSE.md) for details.
