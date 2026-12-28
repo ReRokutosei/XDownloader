@@ -89,6 +89,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -725,7 +726,7 @@ private fun FullscreenImageViewer(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            loading -> InfiniteProgressIndicator()
+            loading -> InfiniteProgressIndicator(color = Color.White)
             bitmap == null -> Text(
                 text = "文件不存在或无法读取",
                 style = MiuixTheme.textStyles.body2,
@@ -967,7 +968,7 @@ private fun FullscreenVideoPlayer(
         )
 
         if (!isPrepared && errorText == null) {
-            InfiniteProgressIndicator()
+            InfiniteProgressIndicator(color = Color.White)
         }
 
         errorText?.let { err ->
@@ -1015,6 +1016,11 @@ private fun FullscreenVideoPlayer(
                             positionMs = target
                             isScrubbing = false
                         },
+                        colors = SliderDefaults.sliderColors(
+                            foregroundColor = Color.White,
+                            backgroundColor = Color.White.copy(alpha = 0.28f),
+                            thumbColor = Color.White,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
