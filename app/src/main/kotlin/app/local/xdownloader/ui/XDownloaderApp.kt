@@ -51,6 +51,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,11 +87,13 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Image as ImageSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
 import top.yukonga.miuix.kmp.icon.symbol.Paste
 import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.Video as VideoSymbol
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -1340,6 +1345,7 @@ private fun CookieSettingsDialog(
     onSave: (String) -> Unit,
 ) {
     var draft by remember(show, initialCookie) { mutableStateOf(initialCookie) }
+    var cookieVisible by remember(show) { mutableStateOf(false) }
 
     OverlayDialog(
         show = show,
@@ -1381,6 +1387,26 @@ private fun CookieSettingsDialog(
                 label = "auth_token=...; ct0=...",
                 useLabelAsPlaceholder = true,
                 maxLines = 3,
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Password,
+                ),
+                visualTransformation = if (cookieVisible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                trailingIcon = {
+                    IconButton(onClick = { cookieVisible = !cookieVisible }) {
+                        Icon(
+                            painter = rememberSymbolPainter(
+                                if (cookieVisible) MiuixIcons.Symbol.Hide else MiuixIcons.Symbol.Show,
+                            ),
+                            contentDescription = if (cookieVisible) "隐藏 Cookie" else "显示 Cookie",
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
 

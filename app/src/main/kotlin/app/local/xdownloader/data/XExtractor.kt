@@ -10,6 +10,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 
@@ -88,7 +90,7 @@ object XExtractor {
         """https?://(?:(?:www|m(?:obile)?)\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com/[^/\s]+/status(?:es)?/(\d+)""",
         RegexOption.IGNORE_CASE,
     )
-    private val SHORT_URL_REGEX = Regex("""https?://t\.co/[A-Za-z0-9]+""")
+    private val SHORT_URL_REGEX = Regex("""https?://t\.co/[A-Za-z0-9]+""", RegexOption.IGNORE_CASE)
     private val DIM_REGEX = Regex("""/(\d+)x(\d+)/""")
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
@@ -141,11 +143,23 @@ object XExtractor {
         }
         TWEET_ID_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it }
 
-        val shortUrl = SHORT_URL_REGEX.find(trimmed)?.value ?: return null
+        val rawShortUrl = SHORT_URL_REGEX.find(trimmed)?.value ?: return null
+        val shortUrl = if (rawShortUrl.startsWith("http://", ignoreCase = true)) {
+            "https://${rawShortUrl.substring(7)}"
+        } else {
+            rawShortUrl
+        }
         val req = Request.Builder().url(shortUrl).head().build()
-        httpClient.newCall(req).execute().use { resp ->
-            val finalUrl = resp.request.url.toString()
-            return TWEET_ID_REGEX.find(finalUrl)?.groupValues?.getOrNull(1)
+        return try {
+            httpClient.newCall(req).execute().use { resp ->
+                val finalUrl = resp.request.url.toString()
+                TWEET_ID_REGEX.find(finalUrl)?.groupValues?.getOrNull(1)
+            }
+        } catch (e: SocketTimeoutException) {
+            throw IllegalStateException("短链解析超时，请检查网络连接后重试", e)
+        } catch (e: IOException) {
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            throw IllegalStateException("短链解析失败，请检查网络连接 ($detail)", e)
         }
     }
 
