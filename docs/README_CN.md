@@ -27,7 +27,9 @@
 ## 界面预览
 
 <div align="center">
-  <img src="images/preview.webp" alt="XDownloader 界面" width="32%">
+  <img src="images/video.webp" alt="视频多分辨率下载" width="32%">
+  <img src="images/gif.webp" alt="GIF 下载" width="32%">
+  <img src="images/images_stitch.webp" alt="多图拼接下载" width="32%">
 </div>
 
 ## 系统要求
@@ -55,3 +57,4 @@ Release 构建启用 R8 代码和资源压缩并保留 `-dontobfuscate`，本地
 - **源代码**：采用 [Apache License 2.0](../LICENSE) 开源，另见 [NOTICE](../NOTICE)。
 - **协议参考**：推文 GraphQL 和 Syndication 提取逻辑参考自 [yt-dlp](https://github.com/yt-dlp/yt-dlp)，应用本身不包含 Python 或 yt-dlp 运行时。
 - **应用图标**：`paw-print_16862741`，由 Magnific 设计，不包含在 Apache 2.0 许可范围内，详见 [ASSETS_LICENSE.md](../ASSETS_LICENSE.md)。
+- **示例截图**：调试演示模式和 README 预览图中的小熊猫图片来自 [Pexels](https://www.pexels.com/@flickr/) 无版权摄影作品，仅存放于调试目录和文档目录。
