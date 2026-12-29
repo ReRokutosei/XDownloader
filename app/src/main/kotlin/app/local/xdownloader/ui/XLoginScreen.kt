@@ -27,8 +27,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.local.xdownloader.R
 import app.local.xdownloader.data.XExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,7 +82,7 @@ fun XLoginScreen(
             captured = true
             onCookieCaptured(cookie)
         } else if (showNotReadyToast) {
-            Toast.makeText(context, "尚未登录", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_not_logged_in), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -109,20 +111,20 @@ fun XLoginScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = "登录 X",
+                title = stringResource(R.string.login_title),
                 expandable = false,
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.cd_back),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                 },
                 actions = {
                     TextButton(
-                        text = "读取",
+                        text = stringResource(R.string.action_capture),
                         onClick = {
                             scope.launch(Dispatchers.IO) {
                                 runCatching { CookieManager.getInstance().flush() }

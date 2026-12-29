@@ -1,0 +1,128 @@
+<resources>
+    <string name="app_name">XDownloader</string>
+
+    <!-- Common Actions & Content Descriptions -->
+    <string name="action_ok">确定</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_save">保存</string>
+    <string name="action_clear">清除</string>
+    <string name="action_parse">解析</string>
+    <string name="action_parsing">解析中</string>
+    <string name="action_save_gif">保存 GIF</string>
+    <string name="action_download_video">下载视频</string>
+    <string name="action_save_image">保存图片</string>
+    <string name="action_save_all">保存全部</string>
+    <string name="action_stitch_and_save">拼接并保存</string>
+    <string name="action_clear_history">清空记录</string>
+    <string name="action_clear_confirm">清空</string>
+    <string name="action_web_login">网页登录</string>
+    <string name="action_capture">读取</string>
+
+    <string name="cd_cookie">Cookie</string>
+    <string name="cd_about">关于</string>
+    <string name="cd_paste">粘贴</string>
+    <string name="cd_download">下载</string>
+    <string name="cd_delete">删除</string>
+    <string name="cd_back">返回</string>
+    <string name="cd_close">关闭</string>
+    <string name="cd_pause">暂停</string>
+    <string name="cd_play">播放</string>
+    <string name="cd_mute">静音</string>
+    <string name="cd_unmute">取消静音</string>
+    <string name="cd_decrease_quality">降低质量</string>
+    <string name="cd_increase_quality">提高质量</string>
+    <string name="cd_hide_cookie">隐藏 Cookie</string>
+    <string name="cd_show_cookie">显示 Cookie</string>
+
+    <!-- Main Screen -->
+    <string name="input_tweet_url_label">推文链接</string>
+    <string name="media_type_video">视频</string>
+    <string name="media_type_gif">GIF</string>
+    <string name="media_type_image">图片</string>
+    <string name="media_type_stitch">拼接图</string>
+    <string name="media_count_gif">GIF %1$d 个</string>
+    <string name="media_count_video">视频 %1$d 个</string>
+    <string name="media_count_video_and_gif">视频与 GIF %1$d 个</string>
+    <string name="media_count_images">图片 %1$d 张</string>
+    <string name="label_gif_index">GIF #%1$d</string>
+    <string name="label_video_index">视频 #%1$d</string>
+    <string name="quality_default">默认画质</string>
+    <string name="quality_default_short">默认</string>
+
+    <!-- Stitch Options -->
+    <string name="stitch_restore">拼接还原</string>
+    <string name="stitch_height_mismatch">高度不一致</string>
+    <string name="align_min_height">最小高度</string>
+    <string name="align_max_height">最大高度</string>
+    <string name="stitch_quality">质量</string>
+
+    <!-- History -->
+    <string name="history_title">下载记录 (%1$d)</string>
+    <string name="history_type_count">%1$s %2$d</string>
+    <string name="history_items_count">%1$d 项</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_select_quality_title">选择画质</string>
+    <string name="dialog_clear_history_summary">确认清空全部下载记录？</string>
+    <string name="dialog_cookie_summary">用于下载受限推文</string>
+    <string name="cookie_status_logged_in">已登录</string>
+    <string name="cookie_status_logged_out">未登录</string>
+
+    <!-- Web Login -->
+    <string name="login_title">登录 X</string>
+    <string name="toast_not_logged_in">尚未登录</string>
+
+    <!-- Status & Progress -->
+    <string name="status_downloading">下载中</string>
+    <string name="status_downloading_percent">下载中 %1$d%%</string>
+    <string name="status_downloading_progress">下载中 %1$d/%2$d</string>
+    <string name="status_processing">处理中</string>
+    <string name="status_with_percent">%1$s %2$d%%</string>
+    <string name="status_stitching">拼接中</string>
+    <string name="status_encoding">编码中</string>
+
+    <!-- Toasts -->
+    <string name="toast_clipboard_empty">剪贴板为空</string>
+    <string name="toast_cannot_open_link">无法打开链接</string>
+    <string name="toast_saved_video_path">已保存到 Movies/XDownloader/%1$s</string>
+    <string name="toast_saved_file">已保存 %1$s</string>
+    <string name="toast_saved_media_count">已保存 %1$d 个媒体</string>
+    <string name="toast_saved_media_partial">已保存 %1$d/%2$d 个媒体</string>
+    <string name="toast_saved_photos_count">已保存 %1$d 张图片</string>
+    <string name="toast_saved_photos_partial">已保存 %1$d/%2$d 张图片</string>
+    <string name="toast_download_failed">下载失败: %1$s</string>
+    <string name="toast_stitch_failed">拼接失败: %1$s</string>
+    <string name="toast_oom_stitch">内存不足，请降低输出或取消拼接</string>
+    <string name="toast_cookie_captured">已自动获取并保存 X Cookie</string>
+    <string name="toast_cookie_saved">已保存 Cookie</string>
+    <string name="toast_cookie_cleared">已清除 Cookie</string>
+
+    <!-- Errors -->
+    <string name="error_unknown">未知错误</string>
+    <string name="error_paste_tweet_url">请先粘贴 X / Twitter 推文链接</string>
+    <string name="error_parse_failed">解析失败</string>
+    <string name="error_parse_failed_details">解析失败，该推文可能不含媒体或需要登录 Cookie。\n%1$s</string>
+    <string name="error_invalid_tweet_url">未识别到有效的 X / Twitter 推文链接</string>
+    <string name="error_no_media_found">%1$s: 未发现视频/GIF/图片</string>
+    <string name="error_short_url_timeout">短链解析超时，请检查网络连接后重试</string>
+    <string name="error_short_url_failed">短链解析失败，请检查网络连接 (%1$s)</string>
+    <string name="error_tweet_result_empty">推文结果为空</string>
+    <string name="error_tweet_unavailable">推文不可访问 (%1$s)</string>
+    <string name="error_guest_token_empty">Guest token 为空</string>
+    <string name="error_tweet_field_missing">tweet 字段缺失</string>
+    <string name="error_create_mediastore_video">无法创建 MediaStore 视频条目</string>
+    <string name="error_create_mediastore_image">无法创建 MediaStore 图片条目</string>
+    <string name="error_create_cache_dir">无法创建缓存目录</string>
+    <string name="error_open_output_stream">无法打开输出流</string>
+    <string name="error_download_http">下载失败 HTTP %1$d</string>
+    <string name="error_stitch_dimension_limit">尺寸超出限制 (%1$d×%2$d)</string>
+    <string name="error_stitch_format_limit">超出 %1$s 上限 %2$dpx</string>
+    <string name="error_stitch_memory_limit">内存需求过大 (%1$dMB / 上限 %2$dMB)</string>
+    <string name="error_read_image_dimensions">无法读取图片尺寸: %1$s</string>
+    <string name="error_stitch_min_images">至少需要 2 张图片</string>
+    <string name="error_stitch_calc_size">无法计算拼接尺寸</string>
+    <string name="error_stitch_decode_failed">解码图片失败: #%1$d</string>
+    <string name="error_image_encode_failed">图片编码失败</string>
+    <string name="error_file_unreadable">文件不存在或无法读取</string>
+    <string name="error_cannot_play_media">无法播放该媒体文件</string>
+</resources>

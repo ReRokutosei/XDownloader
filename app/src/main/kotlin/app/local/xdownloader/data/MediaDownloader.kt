@@ -6,6 +6,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
+import app.local.xdownloader.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,11 +22,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-enum class SavedMediaType(val label: String, val defaultMimeType: String) {
-    VIDEO("视频", "video/mp4"),
-    GIF("GIF", "video/mp4"),
-    IMAGE("图片", "image/jpeg"),
-    STITCH("拼接图", "image/png"),
+enum class SavedMediaType(@StringRes val labelRes: Int, val defaultMimeType: String) {
+    VIDEO(R.string.media_type_video, "video/mp4"),
+    GIF(R.string.media_type_gif, "video/mp4"),
+    IMAGE(R.string.media_type_image, "image/jpeg"),
+    STITCH(R.string.media_type_stitch, "image/png"),
 }
 
 data class DownloadRecord(
@@ -166,7 +168,7 @@ object MediaDownloader {
         fileName = fileName,
         mimeType = "video/mp4",
         relativePath = "${Environment.DIRECTORY_MOVIES}/XDownloader",
-        insertErrorMessage = "无法创建 MediaStore 视频条目",
+        insertErrorMessage = context.getString(R.string.error_create_mediastore_video),
         onProgress = onProgress,
         postWrite = { resolver, uri ->
             runCatching {
@@ -190,7 +192,7 @@ object MediaDownloader {
         fileName = fileName,
         mimeType = mimeType,
         relativePath = "${Environment.DIRECTORY_PICTURES}/XDownloader",
-        insertErrorMessage = "无法创建 MediaStore 图片条目",
+        insertErrorMessage = context.getString(R.string.error_create_mediastore_image),
         onProgress = onProgress,
     )
 
@@ -220,12 +222,12 @@ object MediaDownloader {
             val req = Request.Builder().url(url).build()
             executeCancellable(req) { resp, job ->
                 if (!resp.isSuccessful) {
-                    throw IllegalStateException("下载失败 HTTP ${resp.code}")
+                    throw IllegalStateException(context.getString(R.string.error_download_http, resp.code))
                 }
                 val body = resp.body
                 val totalBytes = body.contentLength()
                 val out = resolver.openOutputStream(uri)
-                    ?: throw IllegalStateException("无法打开输出流")
+                    ?: throw IllegalStateException(context.getString(R.string.error_open_output_stream))
 
                 out.use { outputStream ->
                     body.byteStream().use { inputStream ->
@@ -249,6 +251,7 @@ object MediaDownloader {
     }
 
     suspend fun downloadToFile(
+        context: Context,
         url: String,
         targetFile: File,
         onProgress: (Float) -> Unit = {},
@@ -257,7 +260,7 @@ object MediaDownloader {
             val req = Request.Builder().url(url).build()
             executeCancellable(req) { resp, job ->
                 if (!resp.isSuccessful) {
-                    throw IllegalStateException("下载失败 HTTP ${resp.code}")
+                    throw IllegalStateException(context.getString(R.string.error_download_http, resp.code))
                 }
                 val body = resp.body
                 val totalBytes = body.contentLength()

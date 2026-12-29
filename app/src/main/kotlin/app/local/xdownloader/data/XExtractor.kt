@@ -1,5 +1,7 @@
 package app.local.xdownloader.data
 
+import android.content.Context
+import app.local.xdownloader.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -21,19 +23,17 @@ data class VideoVariant(
     val width: Int?,
     val height: Int?,
 ) {
-    val label: String
-        get() = when {
-            width != null && height != null -> "${width}×${height}" + if (bitrate > 0) " (${bitrate / 1000} kbps)" else ""
-            bitrate > 0 -> "${bitrate / 1000} kbps"
-            else -> "默认画质"
-        }
+    fun label(context: Context): String = when {
+        width != null && height != null -> "${width}×${height}" + if (bitrate > 0) " (${bitrate / 1000} kbps)" else ""
+        bitrate > 0 -> "${bitrate / 1000} kbps"
+        else -> context.getString(R.string.quality_default)
+    }
 
-    val shortLabel: String
-        get() = when {
-            width != null && height != null -> "${minOf(width, height)}p"
-            bitrate > 0 -> "${bitrate / 1000}k"
-            else -> "默认"
-        }
+    fun shortLabel(context: Context): String = when {
+        width != null && height != null -> "${minOf(width, height)}p"
+        bitrate > 0 -> "${bitrate / 1000}k"
+        else -> context.getString(R.string.quality_default_short)
+    }
 }
 
 data class TweetMediaItem(
@@ -99,9 +99,13 @@ object XExtractor {
         .followRedirects(true)
         .build()
 
-    suspend fun extract(rawInput: String, rawCookie: String?): TweetResult = withContext(Dispatchers.IO) {
-        val tweetId = resolveTweetId(rawInput)
-            ?: throw IllegalArgumentException("未识别到有效的 X / Twitter 推文链接")
+    suspend fun extract(
+        context: Context,
+        rawInput: String,
+        rawCookie: String?,
+    ): TweetResult = withContext(Dispatchers.IO) {
+        val tweetId = resolveTweetId(context, rawInput)
+            ?: throw IllegalArgumentException(context.getString(R.string.error_invalid_tweet_url))
 
         val cookie = rawCookie?.trim()?.takeIf { it.isNotEmpty() }
         val errors = mutableListOf<String>()
@@ -115,9 +119,9 @@ object XExtractor {
         for (api in order) {
             val res = runCatching {
                 when (api) {
-                    "GraphQL" -> fetchViaGraphQl(tweetId, cookie)
+                    "GraphQL" -> fetchViaGraphQl(context, tweetId, cookie)
                     "Syndication" -> fetchViaSyndication(tweetId)
-                    "FxTwitter" -> fetchViaFxTwitter(tweetId)
+                    "FxTwitter" -> fetchViaFxTwitter(context, tweetId)
                     else -> null
                 }
             }
@@ -129,14 +133,16 @@ object XExtractor {
             if (err != null) {
                 errors.add("$api: ${err.message ?: err.javaClass.simpleName}")
             } else {
-                errors.add("$api: 未发现视频/GIF/图片")
+                errors.add(context.getString(R.string.error_no_media_found, api))
             }
         }
 
-        throw IllegalStateException("解析失败，该推文可能不含媒体或需要登录 Cookie。\n${errors.joinToString("\n")}")
+        throw IllegalStateException(
+            context.getString(R.string.error_parse_failed_details, errors.joinToString("\n")),
+        )
     }
 
-    private fun resolveTweetId(rawInput: String): String? {
+    private fun resolveTweetId(context: Context, rawInput: String): String? {
         val trimmed = rawInput.trim()
         if (trimmed.all { it.isDigit() } && trimmed.length >= 10) {
             return trimmed
@@ -156,14 +162,14 @@ object XExtractor {
                 TWEET_ID_REGEX.find(finalUrl)?.groupValues?.getOrNull(1)
             }
         } catch (e: SocketTimeoutException) {
-            throw IllegalStateException("短链解析超时，请检查网络连接后重试", e)
+            throw IllegalStateException(context.getString(R.string.error_short_url_timeout), e)
         } catch (e: IOException) {
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            throw IllegalStateException("短链解析失败，请检查网络连接 ($detail)", e)
+            throw IllegalStateException(context.getString(R.string.error_short_url_failed, detail), e)
         }
     }
 
-    private fun fetchViaGraphQl(tweetId: String, cookie: String?): TweetResult {
+    private fun fetchViaGraphQl(context: Context, tweetId: String, cookie: String?): TweetResult {
         val variables = JSONObject().apply {
             put("tweetId", tweetId)
             put("withCommunity", false)
@@ -214,7 +220,7 @@ object XExtractor {
                 reqBuilder.header("x-csrf-token", ct0)
             }
         } else {
-            val guestToken = fetchGuestToken()
+            val guestToken = fetchGuestToken(context)
             reqBuilder.header("x-guest-token", guestToken)
         }
 
@@ -230,14 +236,14 @@ object XExtractor {
         var result = root.optJSONObject("data")
             ?.optJSONObject("tweetResult")
             ?.optJSONObject("result")
-            ?: throw IllegalStateException("推文结果为空")
+            ?: throw IllegalStateException(context.getString(R.string.error_tweet_result_empty))
 
         if (result.optString("__typename") == "TweetWithVisibilityResults") {
             result = result.optJSONObject("tweet") ?: result
         }
         if (result.optString("__typename") == "TweetUnavailable") {
             val reason = result.optString("reason", "Unavailable")
-            throw IllegalStateException("推文不可访问 ($reason)")
+            throw IllegalStateException(context.getString(R.string.error_tweet_unavailable, reason))
         }
 
         val legacy = result.optJSONObject("legacy") ?: JSONObject()
@@ -275,7 +281,7 @@ object XExtractor {
         )
     }
 
-    private fun fetchGuestToken(): String {
+    private fun fetchGuestToken(context: Context): String {
         val req = Request.Builder()
             .url(GUEST_ACTIVATE_URL)
             .post("".toRequestBody("application/json".toMediaType()))
@@ -285,7 +291,7 @@ object XExtractor {
             if (!resp.isSuccessful) throw IllegalStateException("Guest token HTTP ${resp.code}")
             val json = JSONObject(resp.body.string())
             return json.optString("guest_token").takeIf { it.isNotEmpty() }
-                ?: throw IllegalStateException("Guest token 为空")
+                ?: throw IllegalStateException(context.getString(R.string.error_guest_token_empty))
         }
     }
 
@@ -330,7 +336,7 @@ object XExtractor {
         )
     }
 
-    private fun fetchViaFxTwitter(tweetId: String): TweetResult {
+    private fun fetchViaFxTwitter(context: Context, tweetId: String): TweetResult {
         val req = Request.Builder()
             .url("$FXTWITTER_BASE$tweetId")
             .header("User-Agent", "XDownloader/1.0")
@@ -340,7 +346,8 @@ object XExtractor {
             resp.body.string()
         }
         val root = JSONObject(bodyStr)
-        val tweet = root.optJSONObject("tweet") ?: throw IllegalStateException("tweet 字段缺失")
+        val tweet = root.optJSONObject("tweet")
+            ?: throw IllegalStateException(context.getString(R.string.error_tweet_field_missing))
         val author = tweet.optJSONObject("author")
         val authorName = author?.optString("name").orEmpty().ifBlank { "X User" }
         val authorHandle = author?.optString("screen_name").orEmpty().ifBlank { "unknown" }

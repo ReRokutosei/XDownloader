@@ -50,6 +50,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.local.xdownloader.BuildConfig
+import app.local.xdownloader.R
 import app.local.xdownloader.data.DownloadRecord
 import app.local.xdownloader.data.HeightAlignMode
 import app.local.xdownloader.data.ImageStitcher
@@ -110,7 +112,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
 
     LaunchedEffect(state.toastMessage) {
         val msg = state.toastMessage ?: return@LaunchedEffect
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, msg.asString(context), Toast.LENGTH_SHORT).show()
         viewModel.clearToast()
     }
 
@@ -150,14 +152,14 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                 IconButton(onClick = { viewModel.openCookieDialog() }) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreSettings),
-                        contentDescription = "Cookie",
+                        contentDescription = stringResource(R.string.cd_cookie),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
                 IconButton(onClick = { showInfoDialog = true }) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
-                        contentDescription = "关于",
+                        contentDescription = stringResource(R.string.cd_about),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
@@ -185,7 +187,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                     TextField(
                         value = state.urlInput,
                         onValueChange = { viewModel.updateUrl(it) },
-                        label = "推文链接",
+                        label = stringResource(R.string.input_tweet_url_label),
                         useLabelAsPlaceholder = true,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -196,7 +198,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                 IconButton(onClick = { viewModel.updateUrl("") }) {
                                     Icon(
                                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
-                                        contentDescription = "清除",
+                                        contentDescription = stringResource(R.string.action_clear),
                                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                     )
                                 }
@@ -208,14 +210,14 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                         if (clip.isNotBlank()) {
                                             viewModel.handleIncomingText(clip)
                                         } else {
-                                            Toast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, context.getString(R.string.toast_clipboard_empty), Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                     enabled = !state.isParsing,
                                 ) {
                                     Icon(
                                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Paste),
-                                        contentDescription = "粘贴",
+                                        contentDescription = stringResource(R.string.cd_paste),
                                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                     )
                                 }
@@ -223,7 +225,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                         },
                     )
                     TextButton(
-                        text = if (state.isParsing) "解析中" else "解析",
+                        text = stringResource(if (state.isParsing) R.string.action_parsing else R.string.action_parse),
                         onClick = { viewModel.parseCurrentUrl() },
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         enabled = !state.isParsing,
@@ -250,7 +252,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                 item(key = "error") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = err,
+                            text = err.asString(context),
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(16.dp),
@@ -296,10 +298,10 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                         val allGif = mediaItems.all { it.isGif }
                         val noneGif = mediaItems.none { it.isGif }
                         val headerTitle = when {
-                            mediaItems.size == 1 -> if (allGif) "GIF" else "视频"
-                            allGif -> "GIF ${mediaItems.size} 个"
-                            noneGif -> "视频 ${mediaItems.size} 个"
-                            else -> "视频与 GIF ${mediaItems.size} 个"
+                            mediaItems.size == 1 -> stringResource(if (allGif) R.string.media_type_gif else R.string.media_type_video)
+                            allGif -> stringResource(R.string.media_count_gif, mediaItems.size)
+                            noneGif -> stringResource(R.string.media_count_video, mediaItems.size)
+                            else -> stringResource(R.string.media_count_video_and_gif, mediaItems.size)
                         }
                         val singleDuration = if (mediaItems.size == 1) mediaItems.first().durationSec else null
 
@@ -349,7 +351,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                             mediaItem.variants.forEachIndexed { idx, variant ->
                                                 val isSelected = idx == selectedIdx
                                                 TextButton(
-                                                    text = variant.label,
+                                                    text = variant.label(context),
                                                     onClick = { viewModel.selectVariant(mediaItem.index, idx) },
                                                     colors = if (isSelected) {
                                                         ButtonDefaults.textButtonColorsPrimary()
@@ -371,11 +373,11 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
 
                                     TextButton(
                                         text = if (progress != null) {
-                                            "下载中 ${(progress * 100).toInt()}%"
+                                            stringResource(R.string.status_downloading_percent, (progress * 100).toInt())
                                         } else if (mediaItem.isGif) {
-                                            "保存 GIF"
+                                            stringResource(R.string.action_save_gif)
                                         } else {
-                                            "下载视频"
+                                            stringResource(R.string.action_download_video)
                                         },
                                         onClick = { viewModel.downloadMedia(mediaItem) },
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -432,7 +434,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                             contentAlignment = Alignment.Center,
                                                         ) {
                                                             Text(
-                                                                text = selectedVariant.shortLabel,
+                                                                text = selectedVariant.shortLabel(context),
                                                                 style = MiuixTheme.textStyles.footnote1,
                                                                 color = MiuixTheme.colorScheme.onSecondaryVariant,
                                                                 maxLines = 1,
@@ -459,7 +461,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                     }
 
                                     TextButton(
-                                        text = if (isDownloadingAllThisTweet) "下载中" else "保存全部",
+                                        text = stringResource(if (isDownloadingAllThisTweet) R.string.status_downloading else R.string.action_save_all),
                                         onClick = { viewModel.downloadAllMedia() },
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         enabled = !anyBusy,
@@ -493,7 +495,11 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    val titleText = if (photos.size == 1) "图片" else "图片 ${photos.size} 张"
+                                    val titleText = if (photos.size == 1) {
+                                        stringResource(R.string.media_type_image)
+                                    } else {
+                                        stringResource(R.string.media_count_images, photos.size)
+                                    }
                                     Text(
                                         text = titleText,
                                         style = MiuixTheme.textStyles.headline2,
@@ -575,7 +581,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = "拼接还原",
+                                            text = stringResource(R.string.stitch_restore),
                                             style = MiuixTheme.textStyles.body1,
                                             color = MiuixTheme.colorScheme.onSurface,
                                         )
@@ -597,7 +603,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     Text(
-                                                        text = "高度不一致",
+                                                        text = stringResource(R.string.stitch_height_mismatch),
                                                         style = MiuixTheme.textStyles.body2,
                                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                         modifier = Modifier.weight(1f),
@@ -605,7 +611,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                     HeightAlignMode.entries.forEach { mode ->
                                                         val selected = state.heightAlignMode == mode
                                                         TextButton(
-                                                            text = mode.label,
+                                                            text = stringResource(mode.labelRes),
                                                             onClick = { viewModel.selectHeightAlignMode(mode) },
                                                             enabled = !isBusy,
                                                             colors = if (selected) {
@@ -647,7 +653,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                         horizontalArrangement = Arrangement.SpaceBetween,
                                                     ) {
                                                         Text(
-                                                            text = "质量",
+                                                            text = stringResource(R.string.stitch_quality),
                                                             style = MiuixTheme.textStyles.body2,
                                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                         )
@@ -672,7 +678,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                         )
                                                         QualityStepButton(
                                                             symbol = MiuixIcons.Symbol.ChevronBackward,
-                                                            contentDescription = "降低质量",
+                                                            contentDescription = stringResource(R.string.cd_decrease_quality),
                                                             enabled = !isBusy && state.stitchQuality > 1,
                                                             onClick = {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -681,7 +687,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                         )
                                                         QualityStepButton(
                                                             symbol = MiuixIcons.Symbol.ChevronForward,
-                                                            contentDescription = "提高质量",
+                                                            contentDescription = stringResource(R.string.cd_increase_quality),
                                                             enabled = !isBusy && state.stitchQuality < 100,
                                                             onClick = {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -712,12 +718,13 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
 
                                 val btnText = when {
                                     progress != null -> {
-                                        val label = state.photoTaskStatus ?: "处理中"
-                                        "$label ${(progress * 100).toInt()}%"
+                                        val label = state.photoTaskStatus?.asString(context)
+                                            ?: stringResource(R.string.status_processing)
+                                        stringResource(R.string.status_with_percent, label, (progress * 100).toInt())
                                     }
-                                    photos.size == 1 -> "保存图片"
-                                    state.stitchEnabled -> "拼接并保存"
-                                    else -> "保存全部"
+                                    photos.size == 1 -> stringResource(R.string.action_save_image)
+                                    state.stitchEnabled -> stringResource(R.string.action_stitch_and_save)
+                                    else -> stringResource(R.string.action_save_all)
                                 }
                                 val hasPhotoItemDownloading = state.photoItemProgress.keys.any {
                                     it.startsWith("${tweet.tweetId}_")
@@ -750,7 +757,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        SmallTitle(text = "下载记录 (${state.history.size})")
+                        SmallTitle(text = stringResource(R.string.history_title, historyGroups.size))
                         IconButton(
                             onClick = { showClearHistoryDialog = true },
                             minWidth = 32.dp,
@@ -758,7 +765,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                         ) {
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                                contentDescription = "清空记录",
+                                contentDescription = stringResource(R.string.action_clear_history),
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -780,7 +787,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                     Intent(Intent.ACTION_VIEW, Uri.parse(primary.resolvedTweetUrl)),
                                 )
                             }.onFailure {
-                                Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.toast_cannot_open_link), Toast.LENGTH_SHORT).show()
                             }
                         },
                         onDelete = {
@@ -891,7 +898,7 @@ private fun DownloadIconPill(
         } else {
             Icon(
                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
-                contentDescription = "下载",
+                contentDescription = stringResource(R.string.cd_download),
                 tint = MiuixTheme.colorScheme.onSecondaryVariant,
                 modifier = Modifier.size(16.dp),
             )
@@ -906,12 +913,13 @@ private fun RemotePreviewTile(
     isGif: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
     var loaded by remember(url) { mutableStateOf(false) }
 
     LaunchedEffect(url) {
         loaded = false
-        bitmap = MediaPreviewLoader.loadRemotePreview(url)
+        bitmap = MediaPreviewLoader.loadRemotePreview(url, context = context)
         loaded = true
     }
 
@@ -982,16 +990,21 @@ private fun QualityPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
+    val context = LocalContext.current
     OverlayDialog(
         show = true,
-        title = "选择画质",
-        summary = if (item.isGif) "GIF #${item.index}" else "视频 #${item.index}",
+        title = stringResource(R.string.dialog_select_quality_title),
+        summary = if (item.isGif) {
+            stringResource(R.string.label_gif_index, item.index)
+        } else {
+            stringResource(R.string.label_video_index, item.index)
+        },
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item.variants.forEachIndexed { idx, variant ->
                 TextButton(
-                    text = variant.label,
+                    text = variant.label(context),
                     onClick = { onSelect(idx) },
                     colors = if (idx == selectedIndex) {
                         ButtonDefaults.textButtonColorsPrimary()
@@ -1002,7 +1015,7 @@ private fun QualityPickerDialog(
                 )
             }
             TextButton(
-                text = "取消",
+                text = stringResource(R.string.action_cancel),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1018,8 +1031,8 @@ private fun ClearHistoryDialog(
 ) {
     OverlayDialog(
         show = show,
-        title = "清空记录",
-        summary = "确认清空全部下载记录？",
+        title = stringResource(R.string.action_clear_history),
+        summary = stringResource(R.string.dialog_clear_history_summary),
         onDismissRequest = onDismiss,
     ) {
         Row(
@@ -1027,12 +1040,12 @@ private fun ClearHistoryDialog(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             TextButton(
-                text = "取消",
+                text = stringResource(R.string.action_cancel),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                text = "清空",
+                text = stringResource(R.string.action_clear_confirm),
                 onClick = onConfirm,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f),
@@ -1083,10 +1096,14 @@ private fun HistoryCard(
     }
 
     val typeLabel = if (group.records.size == 1) {
-        primary.mediaType.label
+        stringResource(primary.mediaType.labelRes)
     } else {
         val types = group.records.map { it.mediaType }.toSet()
-        if (types.size == 1) "${types.first().label} ${group.records.size}" else "${group.records.size} 项"
+        if (types.size == 1) {
+            stringResource(R.string.history_type_count, stringResource(types.first().labelRes), group.records.size)
+        } else {
+            stringResource(R.string.history_items_count, group.records.size)
+        }
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -1152,7 +1169,7 @@ private fun HistoryCard(
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                        contentDescription = "删除",
+                        contentDescription = stringResource(R.string.cd_delete),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1327,7 +1344,7 @@ private fun InfoDialog(
             }
 
             TextButton(
-                text = "确定",
+                text = stringResource(R.string.action_ok),
                 onClick = onDismiss,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
@@ -1350,7 +1367,7 @@ private fun CookieSettingsDialog(
     OverlayDialog(
         show = show,
         title = "X Cookie",
-        summary = "用于下载受限推文",
+        summary = stringResource(R.string.dialog_cookie_summary),
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1368,14 +1385,14 @@ private fun CookieSettingsDialog(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isLoggedIn) "已登录" else "未登录",
+                    text = stringResource(if (isLoggedIn) R.string.cookie_status_logged_in else R.string.cookie_status_logged_out),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
 
             TextButton(
-                text = "网页登录",
+                text = stringResource(R.string.action_web_login),
                 onClick = onOpenWebLogin,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
@@ -1402,7 +1419,9 @@ private fun CookieSettingsDialog(
                             painter = rememberSymbolPainter(
                                 if (cookieVisible) MiuixIcons.Symbol.Hide else MiuixIcons.Symbol.Show,
                             ),
-                            contentDescription = if (cookieVisible) "隐藏 Cookie" else "显示 Cookie",
+                            contentDescription = stringResource(
+                                if (cookieVisible) R.string.cd_hide_cookie else R.string.cd_show_cookie,
+                            ),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                         )
                     }
@@ -1415,7 +1434,7 @@ private fun CookieSettingsDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 TextButton(
-                    text = if (initialCookie.isNotEmpty()) "清除" else "取消",
+                    text = stringResource(if (initialCookie.isNotEmpty()) R.string.action_clear else R.string.action_cancel),
                     onClick = {
                         if (initialCookie.isNotEmpty()) {
                             onSave("")
@@ -1426,7 +1445,7 @@ private fun CookieSettingsDialog(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    text = "保存",
+                    text = stringResource(R.string.action_save),
                     onClick = { onSave(draft) },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),

@@ -9,6 +9,7 @@ import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import app.local.xdownloader.demo.DemoModeHook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -49,6 +50,7 @@ object MediaPreviewLoader {
         reqWidth: Int = 720,
         reqHeight: Int = 360,
     ): ImageBitmap? = withContext(Dispatchers.IO) {
+        DemoModeHook.loadAssetBitmap(context, contentUri)?.let { return@withContext it }
         val cacheKey = "$contentUri@${reqWidth}x${reqHeight}"
         thumbCache.get(cacheKey)?.let { return@withContext it }
 
@@ -69,6 +71,7 @@ object MediaPreviewLoader {
         contentUri: String,
         maxDim: Int = 4096,
     ): ImageBitmap? = withContext(Dispatchers.IO) {
+        DemoModeHook.loadAssetBitmap(context, contentUri)?.let { return@withContext it }
         val uri = runCatching { Uri.parse(contentUri) }.getOrNull() ?: return@withContext null
         decodeSampledBitmap(context, uri, maxDim)?.asImageBitmap()
     }
@@ -76,7 +79,11 @@ object MediaPreviewLoader {
     suspend fun loadRemotePreview(
         url: String?,
         maxDim: Int = 480,
+        context: Context? = null,
     ): ImageBitmap? = withContext(Dispatchers.IO) {
+        if (context != null) {
+            DemoModeHook.loadAssetBitmap(context, url)?.let { return@withContext it }
+        }
         val trimmed = url?.trim()?.takeIf { it.startsWith("http") } ?: return@withContext null
         val cacheKey = "remote:$trimmed@$maxDim"
         thumbCache.get(cacheKey)?.let { return@withContext it }
@@ -110,6 +117,7 @@ object MediaPreviewLoader {
         handle: String,
         avatarUrl: String?,
     ): ImageBitmap? = withContext(Dispatchers.IO) {
+        DemoModeHook.loadAssetBitmap(context, avatarUrl)?.let { return@withContext it }
         val key = safeHandleKey(handle)
         avatarCache.get(key)?.let { return@withContext it }
 

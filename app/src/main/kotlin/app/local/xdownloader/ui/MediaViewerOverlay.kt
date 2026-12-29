@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import app.local.xdownloader.R
 import app.local.xdownloader.data.DownloadRecord
 import app.local.xdownloader.data.MediaPreviewLoader
 import app.local.xdownloader.data.Mp4CttsFixer
@@ -136,10 +138,11 @@ fun MediaViewerOverlay(
     }
 
     val currentRecord = records[pagerState.currentPage]
+    val mediaTypeLabel = stringResource(currentRecord.mediaType.labelRes)
     val subtitleText = if (records.size > 1) {
-        "${currentRecord.mediaType.label}  ${pagerState.currentPage + 1}/${records.size}"
+        "$mediaTypeLabel  ${pagerState.currentPage + 1}/${records.size}"
     } else {
-        currentRecord.mediaType.label
+        mediaTypeLabel
     }
 
     Box(
@@ -202,7 +205,7 @@ fun MediaViewerOverlay(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        contentDescription = "关闭",
+                        contentDescription = stringResource(R.string.cd_close),
                         tint = Color.White,
                     )
                 }
@@ -728,7 +731,7 @@ private fun FullscreenImageViewer(
         when {
             loading -> InfiniteProgressIndicator(color = Color.White)
             bitmap == null -> Text(
-                text = "文件不存在或无法读取",
+                text = stringResource(R.string.error_file_unreadable),
                 style = MiuixTheme.textStyles.body2,
                 color = Color.White.copy(alpha = 0.78f),
             )
@@ -921,11 +924,11 @@ private fun FullscreenVideoPlayer(
                                             if (fixed != null && currentSurface != null && currentSurface.isValid) {
                                                 startPlayback(currentSurface, fixed.absolutePath)
                                             } else {
-                                                errorText = "无法播放该媒体文件"
+                                                errorText = ctx.getString(R.string.error_cannot_play_media)
                                             }
                                         }
                                     } else {
-                                        errorText = "无法播放该媒体文件"
+                                        errorText = ctx.getString(R.string.error_cannot_play_media)
                                     }
                                     true
                                 }
@@ -933,7 +936,7 @@ private fun FullscreenVideoPlayer(
                             }
                             mediaPlayer = player
                         }.onFailure {
-                            errorText = "文件不存在或无法读取"
+                            errorText = ctx.getString(R.string.error_file_unreadable)
                         }
                     }
 
@@ -1052,7 +1055,9 @@ private fun FullscreenVideoPlayer(
                                     painter = rememberSymbolPainter(
                                         if (isPlaying) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play,
                                     ),
-                                    contentDescription = if (isPlaying) "暂停" else "播放",
+                                    contentDescription = stringResource(
+                                        if (isPlaying) R.string.cd_pause else R.string.cd_play,
+                                    ),
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp),
                                 )
@@ -1069,7 +1074,9 @@ private fun FullscreenVideoPlayer(
                                 painter = rememberSymbolPainter(
                                     if (isMuted) MiuixIcons.Symbol.VolumeOff else MiuixIcons.Symbol.VolumeUp,
                                 ),
-                                contentDescription = if (isMuted) "取消静音" else "静音",
+                                contentDescription = stringResource(
+                                    if (isMuted) R.string.cd_unmute else R.string.cd_mute,
+                                ),
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp),
                             )

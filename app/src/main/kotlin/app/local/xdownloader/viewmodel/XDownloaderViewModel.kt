@@ -1,9 +1,12 @@
 package app.local.xdownloader.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.webkit.CookieManager
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.local.xdownloader.R
 import app.local.xdownloader.data.DownloadRecord
 import app.local.xdownloader.data.HeightAlignMode
 import app.local.xdownloader.data.ImageDim
@@ -29,12 +32,30 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
+sealed interface UiText {
+    data class StringResource(
+        @StringRes val resId: Int,
+        val args: List<Any> = emptyList(),
+    ) : UiText
+
+    data class DynamicString(val value: String) : UiText
+
+    fun asString(context: Context): String = when (this) {
+        is StringResource -> if (args.isEmpty()) {
+            context.getString(resId)
+        } else {
+            context.getString(resId, *args.toTypedArray())
+        }
+        is DynamicString -> value
+    }
+}
+
 fun mediaProgressKey(tweetId: String, index: Int): String = "${tweetId}_$index"
 
 data class XDownloaderUiState(
     val urlInput: String = "",
     val isParsing: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiText? = null,
     val tweetResult: TweetResult? = null,
     val selectedVariants: Map<Int, Int> = emptyMap(),
     val downloadingProgress: Map<String, Float> = emptyMap(),
@@ -44,13 +65,13 @@ data class XDownloaderUiState(
     val stitchQuality: Int = 95,
     val heightAlignMode: HeightAlignMode = HeightAlignMode.MIN,
     val photoTaskProgress: Float? = null,
-    val photoTaskStatus: String? = null,
+    val photoTaskStatus: UiText? = null,
     val photoItemProgress: Map<String, Float> = emptyMap(),
     val cookie: String = "",
     val showCookieDialog: Boolean = false,
     val showWebLogin: Boolean = false,
     val history: List<DownloadRecord> = emptyList(),
-    val toastMessage: String? = null,
+    val toastMessage: UiText? = null,
 ) {
     val estimatedStitchPlan: StitchPlan?
         get() {
@@ -79,8 +100,17 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
     val uiState: StateFlow<XDownloaderUiState> = _uiState.asStateFlow()
     private val historyWriteMutex = Mutex()
     private var parseJob: Job? = null
+    private var isDemoMode: Boolean = false
+
+    fun applyDemoState(demoState: XDownloaderUiState) {
+        parseJob?.cancel()
+        parseJob = null
+        isDemoMode = true
+        _uiState.value = demoState
+    }
 
     private fun persistHistory() {
+        if (isDemoMode) return
         viewModelScope.launch(Dispatchers.IO) {
             historyWriteMutex.withLock {
                 MediaDownloader.saveHistory(getApplication(), _uiState.value.history)
@@ -102,7 +132,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
     fun parseCurrentUrl() {
         val input = _uiState.value.urlInput.trim()
         if (input.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "请先粘贴 X / Twitter 推文链接") }
+            _uiState.update { it.copy(errorMessage = UiText.StringResource(R.string.error_paste_tweet_url)) }
             return
         }
         parseJob?.cancel()
@@ -121,7 +151,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                 )
             }
             try {
-                val result = XExtractor.extract(input, _uiState.value.cookie)
+                val result = XExtractor.extract(getApplication(), input, _uiState.value.cookie)
                 if (parseJob !== self) return@launch
                 val defaultSelection = result.media.associate { it.index to 0 }
                 _uiState.update {
@@ -138,7 +168,8 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                 _uiState.update {
                     it.copy(
                         isParsing = false,
-                        errorMessage = err.message ?: "解析失败",
+                        errorMessage = err.message?.takeIf { m -> m.isNotBlank() }?.let(UiText::DynamicString)
+                            ?: UiText.StringResource(R.string.error_parse_failed),
                     )
                 }
             } finally {
@@ -217,7 +248,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                             state.copy(
                                 downloadingProgress = state.downloadingProgress - progressKey,
                                 history = newHistory,
-                                toastMessage = "已保存到 Movies/XDownloader/$fileName",
+                                toastMessage = UiText.StringResource(R.string.toast_saved_video_path, listOf(fileName)),
                             ),
                             tweetId = tweet.tweetId,
                             shouldDismiss = shouldDismiss,
@@ -226,10 +257,12 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     persistHistory()
                 },
                 onFailure = { err ->
+                    val detail = err.message?.takeIf { it.isNotBlank() }
+                        ?: getApplication<Application>().getString(R.string.error_unknown)
                     _uiState.update { state ->
                         state.copy(
                             downloadingProgress = state.downloadingProgress - progressKey,
-                            toastMessage = "下载失败: ${err.message}",
+                            toastMessage = UiText.StringResource(R.string.toast_download_failed, listOf(detail)),
                         )
                     }
                 },
@@ -302,9 +335,13 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
             }
 
             val msg = when {
-                newRecords.size == items.size -> "已保存 ${items.size} 个媒体"
-                newRecords.isNotEmpty() -> "已保存 ${newRecords.size}/${items.size} 个媒体"
-                else -> "下载失败: ${lastError ?: "未知错误"}"
+                newRecords.size == items.size -> UiText.StringResource(R.string.toast_saved_media_count, listOf(items.size))
+                newRecords.isNotEmpty() -> UiText.StringResource(R.string.toast_saved_media_partial, listOf(newRecords.size, items.size))
+                else -> {
+                    val detail = lastError?.takeIf { it.isNotBlank() }
+                        ?: getApplication<Application>().getString(R.string.error_unknown)
+                    UiText.StringResource(R.string.toast_download_failed, listOf(detail))
+                }
             }
             val shouldDismiss = newRecords.size == items.size && tweet.photos.isEmpty()
             _uiState.update { st ->
@@ -371,16 +408,18 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                         st.copy(
                             photoItemProgress = st.photoItemProgress - progressKey,
                             history = newHistory,
-                            toastMessage = "已保存 $fileName",
+                            toastMessage = UiText.StringResource(R.string.toast_saved_file, listOf(fileName)),
                         )
                     }
                     persistHistory()
                 },
                 onFailure = { err ->
+                    val detail = err.message?.takeIf { it.isNotBlank() }
+                        ?: getApplication<Application>().getString(R.string.error_unknown)
                     _uiState.update { st ->
                         st.copy(
                             photoItemProgress = st.photoItemProgress - progressKey,
-                            toastMessage = "下载失败: ${err.message}",
+                            toastMessage = UiText.StringResource(R.string.toast_download_failed, listOf(detail)),
                         )
                     }
                 },
@@ -419,7 +458,12 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         val fileName = "x_${safeAuthor}_${tweet.tweetId}_img${photo.index}.${photo.extension}"
 
         viewModelScope.launch {
-            _uiState.update { it.copy(photoTaskProgress = 0.01f, photoTaskStatus = "下载中") }
+            _uiState.update {
+                it.copy(
+                    photoTaskProgress = 0.01f,
+                    photoTaskStatus = UiText.StringResource(R.string.status_downloading),
+                )
+            }
             runCatching {
                 MediaDownloader.downloadImageToMediaStore(
                     context = getApplication(),
@@ -451,7 +495,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                                 photoTaskProgress = null,
                                 photoTaskStatus = null,
                                 history = newHistory,
-                                toastMessage = "已保存 $fileName",
+                                toastMessage = UiText.StringResource(R.string.toast_saved_file, listOf(fileName)),
                             ),
                             tweetId = tweet.tweetId,
                             shouldDismiss = shouldDismiss,
@@ -460,11 +504,13 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     persistHistory()
                 },
                 onFailure = { err ->
+                    val detail = err.message?.takeIf { it.isNotBlank() }
+                        ?: getApplication<Application>().getString(R.string.error_unknown)
                     _uiState.update {
                         it.copy(
                             photoTaskProgress = null,
                             photoTaskStatus = null,
-                            toastMessage = "下载失败: ${err.message}",
+                            toastMessage = UiText.StringResource(R.string.toast_download_failed, listOf(detail)),
                         )
                     }
                 },
@@ -486,13 +532,18 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
             val total = photos.size
             val newRecords = mutableListOf<DownloadRecord>()
             var lastError: String? = null
-            _uiState.update { it.copy(photoTaskProgress = 0.01f, photoTaskStatus = "下载中 1/$total") }
+            _uiState.update {
+                it.copy(
+                    photoTaskProgress = 0.01f,
+                    photoTaskStatus = UiText.StringResource(R.string.status_downloading_progress, listOf(1, total)),
+                )
+            }
 
             for ((i, photo) in photos.withIndex()) {
                 val fileName = "x_${safeAuthor}_${tweet.tweetId}_img${photo.index}.${photo.extension}"
                 _uiState.update {
                     it.copy(
-                        photoTaskStatus = "下载中 ${i + 1}/$total",
+                        photoTaskStatus = UiText.StringResource(R.string.status_downloading_progress, listOf(i + 1, total)),
                         photoTaskProgress = i.toFloat() / total.toFloat(),
                     )
                 }
@@ -529,9 +580,13 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
             }
 
             val msg = when {
-                newRecords.size == total -> "已保存 $total 张图片"
-                newRecords.isNotEmpty() -> "已保存 ${newRecords.size}/$total 张图片"
-                else -> "下载失败: ${lastError ?: "未知错误"}"
+                newRecords.size == total -> UiText.StringResource(R.string.toast_saved_photos_count, listOf(total))
+                newRecords.isNotEmpty() -> UiText.StringResource(R.string.toast_saved_photos_partial, listOf(newRecords.size, total))
+                else -> {
+                    val detail = lastError?.takeIf { it.isNotBlank() }
+                        ?: getApplication<Application>().getString(R.string.error_unknown)
+                    UiText.StringResource(R.string.toast_download_failed, listOf(detail))
+                }
             }
             val shouldDismiss = newRecords.size == total && tweet.media.isEmpty()
             _uiState.update {
@@ -564,7 +619,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         if (photos.size < 2 || state.photoTaskProgress != null) return
 
         validateCurrentStitchPlan()?.let { reason ->
-            _uiState.update { it.copy(toastMessage = reason) }
+            _uiState.update { it.copy(toastMessage = UiText.DynamicString(reason)) }
             return
         }
 
@@ -579,21 +634,27 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
             val tmpDir = File(app.cacheDir, "stitch_tmp_${System.currentTimeMillis()}")
             try {
                 if (!tmpDir.mkdirs() && !tmpDir.isDirectory) {
-                    throw IllegalStateException("无法创建缓存目录")
+                    throw IllegalStateException(app.getString(R.string.error_create_cache_dir))
                 }
                 val total = photos.size
                 val files = mutableListOf<File>()
-                _uiState.update { it.copy(photoTaskProgress = 0.01f, photoTaskStatus = "下载中 1/$total") }
+                _uiState.update {
+                    it.copy(
+                        photoTaskProgress = 0.01f,
+                        photoTaskStatus = UiText.StringResource(R.string.status_downloading_progress, listOf(1, total)),
+                    )
+                }
 
                 for ((i, photo) in photos.withIndex()) {
                     _uiState.update {
                         it.copy(
-                            photoTaskStatus = "下载中 ${i + 1}/$total",
+                            photoTaskStatus = UiText.StringResource(R.string.status_downloading_progress, listOf(i + 1, total)),
                             photoTaskProgress = (i.toFloat() / total.toFloat()) * 0.7f,
                         )
                     }
                     val target = File(tmpDir, "part_${i + 1}.${photo.extension}")
                     MediaDownloader.downloadToFile(
+                        context = app,
                         url = photo.url,
                         targetFile = target,
                         onProgress = { itemP ->
@@ -612,7 +673,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     alignMode = alignMode,
                     fileName = fileName,
                     onStatus = { status ->
-                        _uiState.update { it.copy(photoTaskStatus = status) }
+                        _uiState.update { it.copy(photoTaskStatus = UiText.DynamicString(status)) }
                     },
                     onProgress = { p ->
                         val overall = 0.7f + p * 0.3f
@@ -639,7 +700,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                             photoTaskProgress = null,
                             photoTaskStatus = null,
                             history = newHistory,
-                            toastMessage = "已保存 $fileName",
+                            toastMessage = UiText.StringResource(R.string.toast_saved_file, listOf(fileName)),
                         ),
                         tweetId = tweet.tweetId,
                         shouldDismiss = shouldDismiss,
@@ -651,15 +712,17 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     it.copy(
                         photoTaskProgress = null,
                         photoTaskStatus = null,
-                        toastMessage = "内存不足，请降低输出或取消拼接",
+                        toastMessage = UiText.StringResource(R.string.toast_oom_stitch),
                     )
                 }
             } catch (err: Exception) {
+                val detail = err.message?.takeIf { it.isNotBlank() }
+                    ?: app.getString(R.string.error_unknown)
                 _uiState.update {
                     it.copy(
                         photoTaskProgress = null,
                         photoTaskStatus = null,
-                        toastMessage = "拼接失败: ${err.message}",
+                        toastMessage = UiText.StringResource(R.string.toast_stitch_failed, listOf(detail)),
                     )
                 }
             } finally {
@@ -690,7 +753,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(
                 cookie = cookie,
                 showWebLogin = false,
-                toastMessage = "已自动获取并保存 X Cookie",
+                toastMessage = UiText.StringResource(R.string.toast_cookie_captured),
             )
         }
     }
@@ -708,7 +771,9 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(
                 cookie = trimmed,
                 showCookieDialog = false,
-                toastMessage = if (trimmed.isEmpty()) "已清除 Cookie" else "已保存 Cookie",
+                toastMessage = UiText.StringResource(
+                    if (trimmed.isEmpty()) R.string.toast_cookie_cleared else R.string.toast_cookie_saved,
+                ),
             )
         }
     }

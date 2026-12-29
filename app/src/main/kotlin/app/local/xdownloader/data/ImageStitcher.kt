@@ -11,6 +11,8 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
+import app.local.xdownloader.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -40,9 +42,9 @@ enum class StitchOutputFormat(
     }
 }
 
-enum class HeightAlignMode(val label: String) {
-    MIN("最小高度"),
-    MAX("最大高度"),
+enum class HeightAlignMode(@StringRes val labelRes: Int) {
+    MIN(R.string.align_min_height),
+    MAX(R.string.align_max_height),
 }
 
 data class ImageDim(
@@ -109,16 +111,16 @@ object ImageStitcher {
         format: StitchOutputFormat,
     ): String? {
         if (plan.totalWidth > Int.MAX_VALUE || plan.totalHeight > Int.MAX_VALUE) {
-            return "尺寸超出限制 (${plan.totalWidth}×${plan.totalHeight})"
+            return context.getString(R.string.error_stitch_dimension_limit, plan.totalWidth, plan.totalHeight)
         }
         if (plan.totalWidth > format.maxDimension || plan.totalHeight > format.maxDimension) {
-            return "超出 ${format.label} 上限 ${format.maxDimension}px"
+            return context.getString(R.string.error_stitch_format_limit, format.label, format.maxDimension)
         }
         val maxBytes = calculateMemoryLimitBytes(context)
         if (plan.estimatedBytes > maxBytes) {
             val needMb = plan.estimatedBytes / (1024 * 1024)
             val limitMb = maxBytes / (1024 * 1024)
-            return "内存需求过大 (${needMb}MB / 上限 ${limitMb}MB)"
+            return context.getString(R.string.error_stitch_memory_limit, needMb, limitMb)
         }
         return null
     }
@@ -133,11 +135,11 @@ object ImageStitcher {
         return minOf(availBudget, hardCap).coerceAtLeast(256L * 1024L * 1024L)
     }
 
-    fun readImageDimensions(file: File): ImageDim {
+    fun readImageDimensions(context: Context, file: File): ImageDim {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, opts)
         if (opts.outWidth <= 0 || opts.outHeight <= 0) {
-            throw IllegalStateException("无法读取图片尺寸: ${file.name}")
+            throw IllegalStateException(context.getString(R.string.error_read_image_dimensions, file.name))
         }
         return ImageDim(opts.outWidth, opts.outHeight)
     }
@@ -153,12 +155,12 @@ object ImageStitcher {
         onProgress: (Float) -> Unit,
     ): Uri = withContext(Dispatchers.Default) {
         if (files.size < 2) {
-            throw IllegalArgumentException("至少需要 2 张图片")
+            throw IllegalArgumentException(context.getString(R.string.error_stitch_min_images))
         }
 
-        val realDims = files.map { readImageDimensions(it) }
+        val realDims = files.map { readImageDimensions(context, it) }
         val plan = plan(realDims, alignMode)
-            ?: throw IllegalStateException("无法计算拼接尺寸")
+            ?: throw IllegalStateException(context.getString(R.string.error_stitch_calc_size))
 
         validatePlan(context, plan, format)?.let { reason ->
             throw IllegalStateException(reason)
@@ -167,7 +169,7 @@ object ImageStitcher {
         val totalW = plan.totalWidth.toInt()
         val totalH = plan.totalHeight.toInt()
 
-        onStatus("拼接中")
+        onStatus(context.getString(R.string.status_stitching))
         val result = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(result)
@@ -181,7 +183,7 @@ object ImageStitcher {
                     val file = files[i]
                     val targetDim = plan.scaledDims[i]
                     val decoded = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
-                        ?: throw IllegalStateException("解码图片失败: #${i + 1}")
+                        ?: throw IllegalStateException(context.getString(R.string.error_stitch_decode_failed, i + 1))
                     try {
                         if (decoded.width == targetDim.width && decoded.height == targetDim.height) {
                             canvas.drawBitmap(decoded, currentX.toFloat(), 0f, null)
@@ -201,7 +203,7 @@ object ImageStitcher {
                 canvas.setBitmap(null)
             }
 
-            onStatus("编码中")
+            onStatus(context.getString(R.string.status_encoding))
             withContext(Dispatchers.IO) {
                 saveBitmapToMediaStore(
                     context = context,
@@ -235,15 +237,15 @@ object ImageStitcher {
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("无法创建 MediaStore 图片条目")
+            ?: throw IllegalStateException(context.getString(R.string.error_create_mediastore_image))
         try {
             val out = resolver.openOutputStream(uri)
-                ?: throw IllegalStateException("无法打开输出流")
+                ?: throw IllegalStateException(context.getString(R.string.error_open_output_stream))
             val ok = out.use { stream ->
                 bitmap.compress(format.toCompressFormat(), quality, stream)
             }
             if (!ok) {
-                throw IllegalStateException("图片编码失败")
+                throw IllegalStateException(context.getString(R.string.error_image_encode_failed))
             }
             val done = ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)

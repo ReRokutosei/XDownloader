@@ -10,6 +10,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
+import app.local.xdownloader.demo.DemoModeHook
 import app.local.xdownloader.ui.XDownloaderApp
 import app.local.xdownloader.ui.monochromeColors
 import app.local.xdownloader.viewmodel.XDownloaderViewModel
@@ -60,6 +61,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleShareIntent(intent: Intent?) {
+        if (DemoModeHook.applyDemoState(intent, viewModel)) {
+            return
+        }
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!sharedText.isNullOrBlank()) {

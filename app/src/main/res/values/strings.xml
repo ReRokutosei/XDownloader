@@ -1,3 +1,128 @@
 <resources>
     <string name="app_name">XDownloader</string>
+
+    <!-- Common Actions & Content Descriptions -->
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_parse">Parse</string>
+    <string name="action_parsing">Parsing</string>
+    <string name="action_save_gif">Save GIF</string>
+    <string name="action_download_video">Download video</string>
+    <string name="action_save_image">Save image</string>
+    <string name="action_save_all">Save all</string>
+    <string name="action_stitch_and_save">Stitch &amp; save</string>
+    <string name="action_clear_history">Clear history</string>
+    <string name="action_clear_confirm">Clear</string>
+    <string name="action_web_login">Web login</string>
+    <string name="action_capture">Capture</string>
+
+    <string name="cd_cookie">Cookie</string>
+    <string name="cd_about">About</string>
+    <string name="cd_paste">Paste</string>
+    <string name="cd_download">Download</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_mute">Mute</string>
+    <string name="cd_unmute">Unmute</string>
+    <string name="cd_decrease_quality">Decrease quality</string>
+    <string name="cd_increase_quality">Increase quality</string>
+    <string name="cd_hide_cookie">Hide cookie</string>
+    <string name="cd_show_cookie">Show cookie</string>
+
+    <!-- Main Screen -->
+    <string name="input_tweet_url_label">Post link</string>
+    <string name="media_type_video">Video</string>
+    <string name="media_type_gif">GIF</string>
+    <string name="media_type_image">Image</string>
+    <string name="media_type_stitch">Stitch</string>
+    <string name="media_count_gif">%1$d GIFs</string>
+    <string name="media_count_video">%1$d videos</string>
+    <string name="media_count_video_and_gif">%1$d videos &amp; GIFs</string>
+    <string name="media_count_images">%1$d images</string>
+    <string name="label_gif_index">GIF #%1$d</string>
+    <string name="label_video_index">Video #%1$d</string>
+    <string name="quality_default">Default quality</string>
+    <string name="quality_default_short">Default</string>
+
+    <!-- Stitch Options -->
+    <string name="stitch_restore">Stitch</string>
+    <string name="stitch_height_mismatch">Height mismatch</string>
+    <string name="align_min_height">Min height</string>
+    <string name="align_max_height">Max height</string>
+    <string name="stitch_quality">Quality</string>
+
+    <!-- History -->
+    <string name="history_title">Downloads (%1$d)</string>
+    <string name="history_type_count">%1$s %2$d</string>
+    <string name="history_items_count">%1$d items</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_select_quality_title">Select quality</string>
+    <string name="dialog_clear_history_summary">Clear all download history?</string>
+    <string name="dialog_cookie_summary">Used to download restricted posts</string>
+    <string name="cookie_status_logged_in">Signed in</string>
+    <string name="cookie_status_logged_out">Not signed in</string>
+
+    <!-- Web Login -->
+    <string name="login_title">Sign in to X</string>
+    <string name="toast_not_logged_in">Not signed in yet</string>
+
+    <!-- Status & Progress -->
+    <string name="status_downloading">Downloading</string>
+    <string name="status_downloading_percent">Downloading %1$d%%</string>
+    <string name="status_downloading_progress">Downloading %1$d/%2$d</string>
+    <string name="status_processing">Processing</string>
+    <string name="status_with_percent">%1$s %2$d%%</string>
+    <string name="status_stitching">Stitching</string>
+    <string name="status_encoding">Encoding</string>
+
+    <!-- Toasts -->
+    <string name="toast_clipboard_empty">Clipboard is empty</string>
+    <string name="toast_cannot_open_link">Unable to open link</string>
+    <string name="toast_saved_video_path">Saved to Movies/XDownloader/%1$s</string>
+    <string name="toast_saved_file">Saved %1$s</string>
+    <string name="toast_saved_media_count">Saved %1$d media items</string>
+    <string name="toast_saved_media_partial">Saved %1$d/%2$d media items</string>
+    <string name="toast_saved_photos_count">Saved %1$d images</string>
+    <string name="toast_saved_photos_partial">Saved %1$d/%2$d images</string>
+    <string name="toast_download_failed">Download failed: %1$s</string>
+    <string name="toast_stitch_failed">Stitch failed: %1$s</string>
+    <string name="toast_oom_stitch">Out of memory. Lower output quality or disable stitching</string>
+    <string name="toast_cookie_captured">Captured and saved X Cookie</string>
+    <string name="toast_cookie_saved">Cookie saved</string>
+    <string name="toast_cookie_cleared">Cookie cleared</string>
+
+    <!-- Errors -->
+    <string name="error_unknown">Unknown error</string>
+    <string name="error_paste_tweet_url">Paste an X / Twitter post link first</string>
+    <string name="error_parse_failed">Parse failed</string>
+    <string name="error_parse_failed_details">Parse failed. This post may contain no media or require a login cookie.\n%1$s</string>
+    <string name="error_invalid_tweet_url">No valid X / Twitter post link detected</string>
+    <string name="error_no_media_found">%1$s: No video, GIF, or image found</string>
+    <string name="error_short_url_timeout">Short link timed out. Check your network and try again</string>
+    <string name="error_short_url_failed">Short link failed. Check your network (%1$s)</string>
+    <string name="error_tweet_result_empty">Empty post result</string>
+    <string name="error_tweet_unavailable">Post unavailable (%1$s)</string>
+    <string name="error_guest_token_empty">Empty guest token</string>
+    <string name="error_tweet_field_missing">Missing tweet field</string>
+    <string name="error_create_mediastore_video">Failed to create MediaStore video entry</string>
+    <string name="error_create_mediastore_image">Failed to create MediaStore image entry</string>
+    <string name="error_create_cache_dir">Failed to create cache directory</string>
+    <string name="error_open_output_stream">Failed to open output stream</string>
+    <string name="error_download_http">Download failed (HTTP %1$d)</string>
+    <string name="error_stitch_dimension_limit">Dimensions exceed limit (%1$d×%2$d)</string>
+    <string name="error_stitch_format_limit">Exceeds %1$s limit of %2$dpx</string>
+    <string name="error_stitch_memory_limit">Memory required is too large (%1$dMB / limit %2$dMB)</string>
+    <string name="error_read_image_dimensions">Failed to read image dimensions: %1$s</string>
+    <string name="error_stitch_min_images">At least 2 images are required</string>
+    <string name="error_stitch_calc_size">Failed to calculate stitch dimensions</string>
+    <string name="error_stitch_decode_failed">Failed to decode image #%1$d</string>
+    <string name="error_image_encode_failed">Failed to encode image</string>
+    <string name="error_file_unreadable">File missing or unreadable</string>
+    <string name="error_cannot_play_media">Unable to play this media file</string>
 </resources>
