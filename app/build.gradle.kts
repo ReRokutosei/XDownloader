@@ -12,6 +12,51 @@ val storeProps = Properties().apply {
     }
 }
 
+val semanticVersionPattern = Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)([-+].*)?$")
+
+fun computeVersionCode(versionName: String): Int {
+    val clean = versionName.trim().removePrefix("v").removePrefix("V")
+    val match = requireNotNull(semanticVersionPattern.matchEntire(clean)) {
+        "Version must use semantic version syntax: $versionName"
+    }
+    val (major, minor, patch) = match.destructured
+    val minorNumber = minor.toInt()
+    val patchNumber = patch.toInt()
+    require(minorNumber in 0..99 && patchNumber in 0..99) {
+        "Minor and patch versions must be between 0 and 99: $versionName"
+    }
+    val prerelease = clean.substringBefore('+').substringAfter('-', "").ifBlank { null }
+    val base = Math.addExact(
+        Math.addExact(Math.multiplyExact(major.toInt(), 10_000_000), minorNumber * 100_000),
+        patchNumber * 1_000
+    )
+    val stage = if (prerelease == null) {
+        999
+    } else {
+        val preMatch = Regex("""(?i)(alpha|beta|rc)[.-]?(\d+)?""").find(prerelease)
+        val channel = when (preMatch?.groupValues?.get(1)?.lowercase()) {
+            "alpha" -> 1
+            "beta" -> 2
+            "rc" -> 3
+            else -> 0
+        }
+        val sequence = preMatch?.groupValues?.get(2)?.toIntOrNull() ?: 0
+        channel * 100 + sequence.coerceIn(0, 99)
+    }
+    return Math.addExact(base, stage).coerceIn(1, 2_100_000_000)
+}
+
+fun normalizeVersionName(versionName: String): String =
+    versionName.trim().removePrefix("v").removePrefix("V").also(::computeVersionCode)
+
+val appVersionName = normalizeVersionName(
+    project.findProperty("appVerName")?.toString() ?: "1.0.0"
+)
+val appVersionCode = project.findProperty("appVerCode")
+    ?.toString()
+    ?.toIntOrNull()
+    ?: computeVersionCode(appVersionName)
+
 android {
     namespace = "app.local.xdownloader"
     compileSdk {
@@ -24,8 +69,8 @@ android {
         applicationId = "app.local.xdownloader"
         minSdk = 33
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         ndk {
             abiFilters += "arm64-v8a"
