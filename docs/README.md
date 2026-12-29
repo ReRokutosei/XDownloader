@@ -55,6 +55,7 @@ This tool is intended for personal archival of media you are authorized to acces
 ## License and Attributions
 
 - **Source Code**: Licensed under [Apache License 2.0](../LICENSE). See [NOTICE](../NOTICE).
+- **Dependencies**: [Miuix](https://github.com/compose-miuix-ui/miuix), [OkHttp](https://github.com/square/okhttp), Kotlin, and AndroidX / Jetpack Compose, all under Apache License 2.0.
 - **Protocol Reference**: GraphQL and Syndication extraction logic references [yt-dlp](https://github.com/yt-dlp/yt-dlp); no Python or yt-dlp runtime is bundled.
 - **Application Icon**: `paw-print_16862741`, designed by Magnific, excluded from the Apache 2.0 license. See [ASSETS_LICENSE.md](../ASSETS_LICENSE.md) for details.
 - **Sample Screenshots**: Red panda images used in Debug Demo Mode and README previews are royalty-free photos from [Pexels](https://www.pexels.com/@flickr/), kept only under the debug and docs directories.
