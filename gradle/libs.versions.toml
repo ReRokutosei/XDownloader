@@ -6,7 +6,7 @@ composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 lifecycle = "2.11.1"
 okhttp = "5.5.1"
-miuix = "0.9.5-rc07"
+miuix = "0.9.5-rc08"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }

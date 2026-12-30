@@ -86,13 +86,13 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Image as ImageSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Info
-import top.yukonga.miuix.kmp.icon.symbol.MoreSettings
+import top.yukonga.miuix.kmp.icon.symbol.MoreCircleFill
 import top.yukonga.miuix.kmp.icon.symbol.Paste
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Show
@@ -151,7 +151,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                 )
                 IconButton(onClick = { viewModel.openCookieDialog() }) {
                     Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreSettings),
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircleFill),
                         contentDescription = stringResource(R.string.cd_cookie),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
@@ -197,7 +197,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                             if (state.urlInput.isNotEmpty()) {
                                 IconButton(onClick = { viewModel.updateUrl("") }) {
                                     Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                                         contentDescription = stringResource(R.string.action_clear),
                                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                     )
