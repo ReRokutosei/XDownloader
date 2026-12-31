@@ -15,6 +15,7 @@ import app.local.xdownloader.data.MediaDownloader
 import app.local.xdownloader.data.SavedMediaType
 import app.local.xdownloader.data.StitchOutputFormat
 import app.local.xdownloader.data.StitchPlan
+import app.local.xdownloader.data.StitchRotation
 import app.local.xdownloader.data.TweetMediaItem
 import app.local.xdownloader.data.TweetPhotoItem
 import app.local.xdownloader.data.TweetResult
@@ -63,6 +64,7 @@ data class XDownloaderUiState(
     val stitchEnabled: Boolean = false,
     val stitchFormat: StitchOutputFormat = StitchOutputFormat.PNG,
     val stitchQuality: Int = 95,
+    val stitchRotation: StitchRotation = StitchRotation.NONE,
     val heightAlignMode: HeightAlignMode = HeightAlignMode.MIN,
     val photoTaskProgress: Float? = null,
     val photoTaskStatus: UiText? = null,
@@ -83,7 +85,7 @@ data class XDownloaderUiState(
                 if (w <= 0 || h <= 0) return null
                 ImageDim(w, h)
             }
-            return ImageStitcher.plan(dims, heightAlignMode)
+            return ImageStitcher.plan(dims, heightAlignMode, stitchRotation)
         }
 }
 
@@ -145,6 +147,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     tweetResult = null,
                     selectedVariants = emptyMap(),
                     stitchEnabled = false,
+                    stitchRotation = StitchRotation.NONE,
                     heightAlignMode = HeightAlignMode.MIN,
                     photoTaskProgress = null,
                     photoTaskStatus = null,
@@ -193,6 +196,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
             urlInput = "",
             selectedVariants = emptyMap(),
             stitchEnabled = false,
+            stitchRotation = StitchRotation.NONE,
             heightAlignMode = HeightAlignMode.MIN,
         )
     }
@@ -446,6 +450,10 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         _uiState.update { it.copy(heightAlignMode = mode) }
     }
 
+    fun selectStitchRotation(rotation: StitchRotation) {
+        _uiState.update { it.copy(stitchRotation = rotation) }
+    }
+
     fun validateCurrentStitchPlan(): String? {
         val plan = _uiState.value.estimatedStitchPlan ?: return null
         return ImageStitcher.validatePlan(getApplication(), plan, _uiState.value.stitchFormat)
@@ -626,6 +634,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
         val format = state.stitchFormat
         val quality = state.stitchQuality
         val alignMode = state.heightAlignMode
+        val rotation = state.stitchRotation
         val safeAuthor = tweet.authorHandle.replace(Regex("[^A-Za-z0-9_]"), "_").ifBlank { "x" }
         val fileName = "x_${safeAuthor}_${tweet.tweetId}_stitch.${format.extension}"
 
@@ -671,6 +680,7 @@ class XDownloaderViewModel(application: Application) : AndroidViewModel(applicat
                     format = format,
                     quality = quality,
                     alignMode = alignMode,
+                    rotation = rotation,
                     fileName = fileName,
                     onStatus = { status ->
                         _uiState.update { it.copy(photoTaskStatus = UiText.DynamicString(status)) }

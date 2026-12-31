@@ -47,6 +47,14 @@ enum class HeightAlignMode(@StringRes val labelRes: Int) {
     MAX(R.string.align_max_height),
 }
 
+enum class StitchRotation(val degrees: Int) {
+    ROTATE_LEFT_90(-90),
+    NONE(0),
+    ROTATE_RIGHT_90(90);
+
+    val swapsDimensions: Boolean get() = this != NONE
+}
+
 data class ImageDim(
     val width: Int,
     val height: Int,
@@ -62,11 +70,19 @@ data class StitchPlan(
     val hasHeightMismatch: Boolean,
     val scaledDims: List<ImageDim>,
     val estimatedBytes: Long,
-)
+    val rotation: StitchRotation = StitchRotation.NONE,
+) {
+    val outputWidth: Long get() = if (rotation.swapsDimensions) totalHeight else totalWidth
+    val outputHeight: Long get() = if (rotation.swapsDimensions) totalWidth else totalHeight
+}
 
 object ImageStitcher {
 
-    fun plan(dims: List<ImageDim>, alignMode: HeightAlignMode): StitchPlan? {
+    fun plan(
+        dims: List<ImageDim>,
+        alignMode: HeightAlignMode,
+        rotation: StitchRotation = StitchRotation.NONE,
+    ): StitchPlan? {
         if (dims.isEmpty()) return null
         val minH = dims.minOf { it.height }
         val maxH = dims.maxOf { it.height }
@@ -102,6 +118,7 @@ object ImageStitcher {
             hasHeightMismatch = hasMismatch,
             scaledDims = scaled,
             estimatedBytes = estBytes,
+            rotation = rotation,
         )
     }
 
@@ -110,10 +127,10 @@ object ImageStitcher {
         plan: StitchPlan,
         format: StitchOutputFormat,
     ): String? {
-        if (plan.totalWidth > Int.MAX_VALUE || plan.totalHeight > Int.MAX_VALUE) {
-            return context.getString(R.string.error_stitch_dimension_limit, plan.totalWidth, plan.totalHeight)
+        if (plan.outputWidth > Int.MAX_VALUE || plan.outputHeight > Int.MAX_VALUE) {
+            return context.getString(R.string.error_stitch_dimension_limit, plan.outputWidth, plan.outputHeight)
         }
-        if (plan.totalWidth > format.maxDimension || plan.totalHeight > format.maxDimension) {
+        if (plan.outputWidth > format.maxDimension || plan.outputHeight > format.maxDimension) {
             return context.getString(R.string.error_stitch_format_limit, format.label, format.maxDimension)
         }
         val maxBytes = calculateMemoryLimitBytes(context)
@@ -150,6 +167,7 @@ object ImageStitcher {
         format: StitchOutputFormat,
         quality: Int,
         alignMode: HeightAlignMode,
+        rotation: StitchRotation = StitchRotation.NONE,
         fileName: String,
         onStatus: (String) -> Unit,
         onProgress: (Float) -> Unit,
@@ -159,7 +177,7 @@ object ImageStitcher {
         }
 
         val realDims = files.map { readImageDimensions(context, it) }
-        val plan = plan(realDims, alignMode)
+        val plan = plan(realDims, alignMode, rotation)
             ?: throw IllegalStateException(context.getString(R.string.error_stitch_calc_size))
 
         validatePlan(context, plan, format)?.let { reason ->
@@ -168,13 +186,27 @@ object ImageStitcher {
 
         val totalW = plan.totalWidth.toInt()
         val totalH = plan.totalHeight.toInt()
+        val outputW = plan.outputWidth.toInt()
+        val outputH = plan.outputHeight.toInt()
 
         onStatus(context.getString(R.string.status_stitching))
-        val result = Bitmap.createBitmap(totalW, totalH, Bitmap.Config.ARGB_8888)
+        val result = Bitmap.createBitmap(outputW, outputH, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(result)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             try {
+                canvas.save()
+                when (rotation) {
+                    StitchRotation.ROTATE_RIGHT_90 -> {
+                        canvas.translate(totalH.toFloat(), 0f)
+                        canvas.rotate(90f)
+                    }
+                    StitchRotation.ROTATE_LEFT_90 -> {
+                        canvas.translate(0f, totalW.toFloat())
+                        canvas.rotate(-90f)
+                    }
+                    StitchRotation.NONE -> Unit
+                }
                 var currentX = 0
                 val decodeOpts = BitmapFactory.Options().apply {
                     inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -199,6 +231,7 @@ object ImageStitcher {
                     }
                     onProgress((i + 1).toFloat() / files.size.toFloat() * 0.7f)
                 }
+                canvas.restore()
             } finally {
                 canvas.setBitmap(null)
             }

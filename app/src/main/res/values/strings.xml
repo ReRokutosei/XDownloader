@@ -31,6 +31,9 @@
     <string name="cd_unmute">Unmute</string>
     <string name="cd_decrease_quality">Decrease quality</string>
     <string name="cd_increase_quality">Increase quality</string>
+    <string name="cd_rotate_left_90">Rotate left 90°</string>
+    <string name="cd_rotate_none">No rotation</string>
+    <string name="cd_rotate_right_90">Rotate right 90°</string>
     <string name="cd_hide_cookie">Hide cookie</string>
     <string name="cd_show_cookie">Show cookie</string>
 

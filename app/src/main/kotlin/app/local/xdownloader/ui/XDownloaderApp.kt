@@ -66,9 +66,11 @@ import app.local.xdownloader.data.ImageStitcher
 import app.local.xdownloader.data.MediaPreviewLoader
 import app.local.xdownloader.data.SavedMediaType
 import app.local.xdownloader.data.StitchOutputFormat
+import app.local.xdownloader.data.StitchRotation
 import app.local.xdownloader.data.TweetMediaItem
 import app.local.xdownloader.viewmodel.XDownloaderViewModel
 import app.local.xdownloader.viewmodel.mediaProgressKey
+import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -89,12 +91,15 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.FlipRight
 import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Image as ImageSymbol
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.MoreCircleFill
+import top.yukonga.miuix.kmp.icon.symbol.NoOperation
 import top.yukonga.miuix.kmp.icon.symbol.Paste
 import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.RotateLeft
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.icon.symbol.Video as VideoSymbol
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -511,7 +516,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                             if (p.width != null && p.height != null) "${p.width}×${p.height}" else ""
                                         }
                                         state.stitchEnabled && stitchPlan != null -> {
-                                            "${stitchPlan.totalWidth}×${stitchPlan.totalHeight}"
+                                            "${stitchPlan.outputWidth}×${stitchPlan.outputHeight}"
                                         }
                                         else -> ""
                                     }
@@ -629,6 +634,72 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
+                                                StitchRotation.entries.forEach { rotation ->
+                                                    val selected = state.stitchRotation == rotation
+                                                    val symbol = when (rotation) {
+                                                        StitchRotation.ROTATE_LEFT_90 -> MiuixIcons.Symbol.RotateLeft
+                                                        StitchRotation.NONE -> MiuixIcons.Symbol.NoOperation
+                                                        // Upstream FlipRight glyph depicts rotate right 90°.
+                                                        StitchRotation.ROTATE_RIGHT_90 -> MiuixIcons.Symbol.FlipRight
+                                                    }
+                                                    val descRes = when (rotation) {
+                                                        StitchRotation.ROTATE_LEFT_90 -> R.string.cd_rotate_left_90
+                                                        StitchRotation.NONE -> R.string.cd_rotate_none
+                                                        StitchRotation.ROTATE_RIGHT_90 -> R.string.cd_rotate_right_90
+                                                    }
+                                                    val labelText = when (rotation) {
+                                                        StitchRotation.NONE -> null
+                                                        StitchRotation.ROTATE_LEFT_90,
+                                                        StitchRotation.ROTATE_RIGHT_90,
+                                                        -> "90°"
+                                                    }
+                                                    val btnColors = if (selected) {
+                                                        ButtonDefaults.textButtonColorsPrimary()
+                                                    } else {
+                                                        ButtonDefaults.textButtonColors()
+                                                    }
+                                                    val contentTint = if (!isBusy) {
+                                                        btnColors.textColor
+                                                    } else {
+                                                        btnColors.disabledTextColor
+                                                    }
+                                                    Button(
+                                                        onClick = { viewModel.selectStitchRotation(rotation) },
+                                                        enabled = !isBusy,
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            color = btnColors.color,
+                                                            disabledColor = btnColors.disabledColor,
+                                                        ),
+                                                        modifier = Modifier.weight(1f),
+                                                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            Icon(
+                                                                painter = rememberSymbolPainter(symbol),
+                                                                contentDescription = stringResource(descRes),
+                                                                tint = contentTint,
+                                                                modifier = Modifier.size(16.dp),
+                                                            )
+                                                            if (labelText != null) {
+                                                                Text(
+                                                                    text = labelText,
+                                                                    color = contentTint,
+                                                                    style = MiuixTheme.textStyles.button,
+                                                                    maxLines = 1,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
                                                 StitchOutputFormat.entries.forEach { fmt ->
                                                     val selected = state.stitchFormat == fmt
                                                     TextButton(
@@ -658,7 +729,7 @@ fun XDownloaderApp(viewModel: XDownloaderViewModel) {
                                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                         )
                                                         Text(
-                                                            text = "${state.stitchQuality}",
+                                                            text = "${state.stitchQuality}%",
                                                             style = MiuixTheme.textStyles.body2,
                                                             color = MiuixTheme.colorScheme.onSurface,
                                                         )

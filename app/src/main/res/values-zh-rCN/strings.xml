@@ -31,6 +31,9 @@
     <string name="cd_unmute">取消静音</string>
     <string name="cd_decrease_quality">降低质量</string>
     <string name="cd_increase_quality">提高质量</string>
+    <string name="cd_rotate_left_90">向左旋转 90°</string>
+    <string name="cd_rotate_none">不旋转</string>
+    <string name="cd_rotate_right_90">向右旋转 90°</string>
     <string name="cd_hide_cookie">隐藏 Cookie</string>
     <string name="cd_show_cookie">显示 Cookie</string>
 
