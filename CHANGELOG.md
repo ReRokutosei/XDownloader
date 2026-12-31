@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.1.0](https://github.com/ReRokutosei/XDownloader/compare/v1.0.1...v1.1.0) (2026-12-31)
+
+
+### Features
+
+* **stitch:** add 90-degree rotation controls and quality percent ([a6d56c5](https://github.com/ReRokutosei/XDownloader/commit/a6d56c5000c2c2466d43f1ce21bd5fa928de9681))
+
 ### [1.0.1](https://github.com/ReRokutosei/XDownloader/compare/v1.0.0...v1.0.1) (2026-12-30)
 
 ## 1.0.0 (2026-12-29)
